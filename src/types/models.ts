@@ -1,0 +1,308 @@
+// src/types/models.ts
+// Types basés sur le schéma SQL Motoka
+
+export type RoleEnum = 'superAdmin' | 'adminAgence' | 'dispatcher' | 'chauffeur' | 'client';
+
+export type PlanEnum = 'starter' | 'business' | 'enterprise';
+export type StatutAgenceEnum = 'actif' | 'suspendu' | 'ferme';
+export type StatutVehiculeEnum = 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
+export type StatutCourseEnum = 'en_attente' | 'en_cours' | 'termine' | 'annulee';
+export type StatutChauffeurEnum = 'dispo' | 'en_course' | 'conge' | 'suspendu';
+export type TypeVehiculeEnum = 'bus' | 'taxi' | 'camion' | 'moto';
+export type TypeClientEnum = 'particulier' | 'entreprise' | 'revendeur';
+export type CanalEnum = 'sms' | 'whatsapp' | 'email' | 'push';
+export type StatutNotificationEnum = 'envoye' | 'echoue' | 'en_attente';
+export type ModePaiementEnum = 'especes' | 'carte_bancaire' | 'm_pesa' | 'orange_money' | 'airtel_money';
+export type TypeTransactionEnum = 'course' | 'colis' | 'abonnements' | 'autre';
+
+export interface User {
+  id: number;
+  name: string;
+  prenom?: string;
+  email: string;
+  telephone?: string;
+  email_verified_at?: string;
+  role_enum: RoleEnum;
+  photo?: string;
+  Idagence?: number;
+  Idsuccursale?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Agence {
+  Idagence: number;
+  nom: string;
+  slug: string;
+  email: string;
+  telephone?: string;
+  adresse?: string;
+  ville?: string;
+  logo_url?: string;
+  plan_enum: PlanEnum;
+  statut_enum: StatutAgenceEnum;
+  ExpirationDate?: string;
+  IdAbonnement?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Vehicule {
+  Idvehicule: number;
+  immatriculation: string;
+  TypeVehicule: TypeVehiculeEnum;
+  marque?: string;
+  modele?: string;
+  couleur?: string;
+  annee?: string;
+  Capacite?: number;
+  statut_enum: StatutVehiculeEnum;
+  Date_Expir_Assurance?: string;
+  visiteTech?: string;
+  kilometrage?: number;
+  Idagence?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Chauffeur {
+  Idchauffeur: number;
+  nomChauffeur: string;
+  telephone?: string;
+  adresse?: string;
+  numeroPermis?: string;
+  Url_Permis?: string;
+  photo?: string;
+  DateValidite?: string;
+  statut_Enum: StatutChauffeurEnum;
+  salaireBase?: number;
+  DateEmbauche?: string;
+  commission?: number;
+  revenu?: number;
+  NbreCourse?: number;
+  NoteMoyenne?: number;
+  Idutilisateur?: number;
+  Idagence?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Course {
+  Idcource: number;
+  nomCourse: string;
+  AdresseDepart?: string;
+  LatitudeDepart?: number;
+  LongitudeDepart?: number;
+  AdresseArrive?: string;
+  LatitudeArrivee?: number;
+  LongitudeArrive?: number;
+  Distance_Km?: number;
+  PrixEstime?: number;
+  PrixReel?: number;
+  statut_enum: StatutCourseEnum;
+  Idclient?: number;
+  Idchauffeur?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Notification {
+  IdNotification: number;
+  titre: string;
+  message: string;
+  canal_ENUM: CanalEnum;
+  destinataire?: string;
+  statutNotification_ENUM: StatutNotificationEnum;
+  Idagence?: number;
+  created_at: string;
+  updated_at: string;
+  isRead?: boolean;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  user: User;
+  role: RoleEnum;
+}
+
+export interface ApiError {
+  message: string;
+  errors?: Record<string, string[]>;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  current_page: number;
+  last_page: number;
+  total: number;
+  per_page: number;
+}
+
+// Ajout d'autres types selon le besoin du super admin
+
+export interface Abonnement {
+  IdAbonnement: number;
+  nomAgence: string;
+  slug: string;
+  description: string;
+  prix_mensuel: number;
+  prix_annuel: number;
+  devise: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgenceDetail extends Agence {
+  abonnement?: Abonnement;
+  adminAgence?: User;
+  nombreSuccursales?: number;
+  nombreVehicules?: number;
+  nombreChauffeurs?: number;
+  nombreCourses?: number;
+  revenusTotal?: number;
+}
+
+export interface VehiculeDetail extends Vehicule {
+  agence?: Agence;
+  chauffeur?: Chauffeur;
+  maintenances?: Maintenance[];
+  alertesMaintenance?: AlerteMaintenance[];
+  trackingGPS?: TrackingGPS[];
+}
+
+export interface Maintenance {
+  IdMaintenance: number;
+  Date_maintenance: string;
+  Kilometrage: number;
+  Type_Enum: 'vidange' | 'pneus' | 'freins' | 'moteur' | 'electrique' | 'autres';
+  CoutMaintenance: number;
+  Description: string;
+  Facture_url?: string;
+  Idvehicule: number;
+}
+
+export interface AlerteMaintenance {
+  IdAlertemaintenance: number;
+  type_alerte: string;
+  seuil_valeur: number;
+  message: string;
+  date_alerte: string;
+  Idvehicule: number;
+}
+
+export interface TrackingGPS {
+  IdTracking: number;
+  Latitude: number;
+  Longitude: number;
+  Vitesse: number;
+  Position_Km: number;
+  altitude: number;
+  precisionGPS: string;
+  angle: number;
+  Idvehicule: number;
+  created_at: string;
+}
+
+export interface CourseDetail extends Course {
+  client?: Client;
+  chauffeur?: Chauffeur;
+  vehicule?: Vehicule;
+  colis?: Colis[];
+  transactions?: TransactionFinance[];
+}
+
+export interface Client {
+  Idclient: number;
+  nomClient: string;
+  emailClient?: string;
+  telephoneClient?: string;
+  ville?: string;
+  addresseClient?: string;
+  typeClient_ENUM: TypeClientEnum;
+}
+
+export interface Colis {
+  Idcolis: number;
+  nomExpediteur: string;
+  TelephoneExpedit?: string;
+  nomDestinateur: string;
+  CodeColis: string;
+  Qr_code_Url?: string;
+  statut_enum: 'enregistre' | 'en_transit' | 'livre' | 'recupere';
+  Poids?: number;
+  Description?: string;
+}
+
+export interface TransactionFinance {
+  IdTransactionFinance: number;
+  montant: number;
+  mode_paiement_Enum: ModePaiementEnum;
+  Type_Transaction_Enum: TypeTransactionEnum;
+  Date_Paiement: string;
+}
+
+export interface CourseDetail extends Course {
+  client?: Client;
+  chauffeur?: Chauffeur;
+  vehicule?: Vehicule;
+  colis?: Colis[];
+  transactions?: TransactionFinance[];
+}
+
+export interface Client {
+  Idclient: number;
+  nomClient: string;
+  emailClient?: string;
+  telephoneClient?: string;
+  ville?: string;
+  addresseClient?: string;
+  typeClient_ENUM: TypeClientEnum;
+}
+
+export interface Colis {
+  Idcolis: number;
+  nomExpediteur: string;
+  TelephoneExpedit?: string;
+  nomDestinateur: string;
+  CodeColis: string;
+  Qr_code_Url?: string;
+  statut_enum: 'enregistre' | 'en_transit' | 'livre' | 'recupere';
+  Poids?: number;
+  Description?: string;
+}
+
+export interface TransactionFinance {
+  IdTransactionFinance: number;
+  montant: number;
+  mode_paiement_Enum: ModePaiementEnum;
+  Type_Transaction_Enum: TypeTransactionEnum;
+  Date_Paiement: string;
+}
+
+export interface ChauffeurDetail extends Chauffeur {
+  agence?: Agence;
+  utilisateur?: User;
+  courses?: Course[];
+  salaires?: SalaireChauffeur[];
+  revenusMensuels?: { mois: string; revenu: number; nbreCourses: number }[];
+}
+
+export interface SalaireChauffeur {
+  IdSalaireChauffeur: number;
+  Mois: number;
+  Annee: number;
+  Montant_base: number;
+  Commission: number;
+  Primes: number;
+  Deduction: number;
+  Montant_total: number;
+  Statut_Salaire_ENUM: 'en_attente' | 'paye';
+  Date_paiement?: string;
+  nbre_courses: number;
+  revenu_course: number;
+}

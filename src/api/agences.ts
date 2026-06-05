@@ -1,0 +1,88 @@
+// src/api/agences.ts
+import { apiClient, handleApiError } from './client';
+import { Agence, PaginatedResponse, ApiError, AgenceDetail, User } from '../types/models';
+import { AxiosError } from 'axios';
+
+export interface CreateAgenceRequest {
+  nom: string;
+  email: string;
+  telephone?: string;
+  adresse?: string;
+  ville?: string;
+}
+
+export interface UpdateAgenceRequest {
+  nom?: string;
+  email?: string;
+  telephone?: string;
+  adresse?: string;
+  statut_enum?: 'actif' | 'suspendu' | 'ferme';
+}
+
+export const agencesApi = {
+  getAll: async (page = 1): Promise<PaginatedResponse<Agence>> => {
+    try {
+      const response = await apiClient.get<PaginatedResponse<Agence>>(
+        `/agences?page=${page}`
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
+  create: async (data: CreateAgenceRequest): Promise<Agence> => {
+    try {
+      const response = await apiClient.post<Agence>('/agences', data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
+  update: async (id: number, data: UpdateAgenceRequest): Promise<Agence> => {
+    try {
+      const response = await apiClient.put<Agence>(`/agences/${id}`, data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
+  delete: async (id: number): Promise<void> => {
+    try {
+      await apiClient.delete(`/agences/${id}`);
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+  // Ajout api_details pour récupérer les détails d'une agence
+  getById: async (id: number): Promise<AgenceDetail> => {
+    try {
+      const response = await apiClient.get<AgenceDetail>(`/agences/${id}`);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
+  updateStatus: async (id: number, statut_enum: 'actif' | 'suspendu' | 'ferme'): Promise<Agence> => {
+    try {
+      const response = await apiClient.put<Agence>(`/agences/${id}`, { statut_enum });
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
+  // Admin Agence creation
+  createAdminAgence: async (data: { name: string; email: string; password: string; agence_id: number }): Promise<User> => {
+    try {
+      const response = await apiClient.post<User>('/users/admin-agence', data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+};
+
