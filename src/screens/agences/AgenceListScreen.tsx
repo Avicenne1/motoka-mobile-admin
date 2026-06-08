@@ -103,7 +103,7 @@ const AgenceListScreen = () => {
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ['agences', page, filterStatus],
-    queryFn: () => agencesApi.getAll(page),
+    queryFn: () => agencesApi.getAll(page, filterStatus),
   });
 
   const createMutation = useMutation({
@@ -115,7 +115,13 @@ const AgenceListScreen = () => {
     },
   });
 
-  const agences = data?.data || [];
+  //const agences = data || [];
+  // Si ton backend renvoie { data: Agence[], last_page: number, ... }
+  //const agences: Agence[] = data?.data ?? [];
+  // Typage explicite
+  const agences: Agence[] = Array.isArray(data) ? data : (data?.data ?? []);
+
+
 
   const loadMore = () => {
     if (data && page < data.last_page) {
@@ -132,7 +138,7 @@ const AgenceListScreen = () => {
       ville: newAgence.ville || undefined,
     });
   };
-
+  
   const filterButtons = [
     { label: 'Toutes', value: undefined },
     { label: 'Actives', value: 'actif' },
@@ -155,7 +161,7 @@ const AgenceListScreen = () => {
         <Text style={[styles.headerTitle, { color: theme.text }]}>Agences</Text>
         <TouchableOpacity 
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
-          onPress={() => setModalVisible(true)}
+          onPress={() => navigation.navigate('AgenceForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
         </TouchableOpacity>
@@ -191,15 +197,20 @@ const AgenceListScreen = () => {
           </TouchableOpacity>
         ))}
       </ScrollView>
-
+        
       {isLoading ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
-        <FlatList
+        
+        <FlatList<Agence>
+          
           data={agences}
           keyExtractor={(item) => item.Idagence.toString()}
           renderItem={({ item }) => (
-            <AgenceItem agence={item} onPress={() => navigation.navigate('AgenceDetail', { agenceId: item.Idagence })} />
+            <AgenceItem
+              agence={item}
+              onPress={() => navigation.navigate('AgenceForm', { agence: item })}
+            />
           )}
           contentContainerStyle={styles.list}
           refreshControl={
@@ -210,6 +221,7 @@ const AgenceListScreen = () => {
           ListEmptyComponent={renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
+
       )}
 
       <Modal

@@ -1,7 +1,7 @@
 // src/navigation/AppNavigator.tsx
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuthStore } from '../stores/authStore';
 import { useThemeColors } from '../stores/themeStore';
@@ -19,8 +19,11 @@ import CourseDetailScreen from '../screens/courses/CourseDetailScreen';
 import ChauffeurDetailScreen from '../screens/chauffeurs/ChauffeurDetailScreen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MoreMenuScreen from '../screens/navig/MoreMenuScreen';
+import AgenceFormScreen from '../screens/agences/AgenceFormScreen';
+import { Agence } from '../types/models';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+
 
 export type RootStackParamList = {
   Auth: undefined;
@@ -49,6 +52,7 @@ export type MoreStackParamList = {
 export type AgenceStackParamList = {
   AgenceList: undefined;
   AgenceDetail: { agenceId: number };
+  AgenceForm: {agence? : Agence;} | undefined;
 };
 
 export type VehiculeStackParamList = {
@@ -115,7 +119,8 @@ const AgenceNavigator = () => {
       }}
     >
       <AgenceStack.Screen name="AgenceList" component={AgenceListScreen} options={{ headerShown: false }} />
-      <AgenceStack.Screen name="AgenceDetail" component={AgenceDetailScreen} options={{ title: 'Détail agence' }} />
+      <AgenceStack.Screen name="AgenceDetail" component={AgenceDetailScreen} options={{headerShown: false }} />
+      <AgenceStack.Screen name="AgenceForm" component={AgenceFormScreen} options = {{headerShown: false}} />
     </AgenceStack.Navigator>
   );
 };
@@ -132,7 +137,7 @@ const VehiculeNavigator = () => {
       }}
     >
       <VehiculeStack.Screen name="VehiculeList" component={VehiculeListScreen} options={{ headerShown: false }} />
-      <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ title: 'Détail véhicule' }} />
+      <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ headerShown: false }} />
     </VehiculeStack.Navigator>
   );
 };
@@ -147,7 +152,7 @@ const CourseNavigator = () => {
       }}
     >
       <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ headerShown: false }} />
-      <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ title: 'Détail course' }} />
+      <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: false,  }} />
     </CourseStack.Navigator>
   );
 };

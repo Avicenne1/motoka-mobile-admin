@@ -20,10 +20,11 @@ export interface UpdateAgenceRequest {
 }
 
 export const agencesApi = {
-  getAll: async (page = 1): Promise<PaginatedResponse<Agence>> => {
+  getAll: async (page = 1, statut?:string): Promise<PaginatedResponse<Agence>> => {
     try {
       const response = await apiClient.get<PaginatedResponse<Agence>>(
-        `/agences?page=${page}`
+        `/agences`,
+        { params: { page, statut_enum: statut } }
       );
       return response.data;
     } catch (error) {
