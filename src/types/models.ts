@@ -1,6 +1,10 @@
 // src/types/models.ts
 // Types basés sur le schéma SQL Motoka
 
+import { AxiosError } from "axios";
+import { handleApiError } from "../utils/apiError";
+import { apiClient } from "../api/client";
+
 export type RoleEnum = 'superAdmin' | 'adminAgence' | 'dispatcher' | 'chauffeur' | 'client';
 
 export type PlanEnum = 'starter' | 'business' | 'enterprise';
@@ -29,6 +33,33 @@ export interface User {
   created_at: string;
   updated_at: string;
 }
+
+export interface CreateAdminAgenceRequest {
+  name: string;
+  email: string;
+  password: string;
+  password_confirmation: string;
+  telephone: string;
+  Idagence: number;
+}
+
+export interface CreateAdminAgenceResponse {
+  message: string;
+  user: User;
+}
+
+export const agencesApi = {
+  // ...
+  createAdminAgence: async (data: CreateAdminAgenceRequest): Promise<CreateAdminAgenceResponse> => {
+    try {
+      const response = await apiClient.post<CreateAdminAgenceResponse>('/admin/users/admin-agence', data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+};
+  
 
 export interface Agence {
   Idagence: number;
@@ -159,7 +190,7 @@ export interface Abonnement {
 
 export interface AgenceDetail extends Agence {
   abonnement?: Abonnement;
-  adminAgence?: User;
+  admin_agence?: User;
   nombreSuccursales?: number;
   nombreVehicules?: number;
   nombreChauffeurs?: number;

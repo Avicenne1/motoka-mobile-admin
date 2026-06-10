@@ -51,7 +51,7 @@ export type MoreStackParamList = {
 
 export type AgenceStackParamList = {
   AgenceList: undefined;
-  AgenceDetail: { agenceId: number };
+  AgenceDetail: { agenceId: number; ville?: string };
   AgenceForm: {agence? : Agence;} | undefined;
 };
 

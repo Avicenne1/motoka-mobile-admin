@@ -11,12 +11,12 @@ import {
   TextInput,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRoute, useNavigation } from '@react-navigation/native';
+import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { useThemeColors } from '../../stores/themeStore';
 import { agencesApi } from '../../api/agences';
-import { AgenceDetail, PlanEnum } from '../../types/models';
-//import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { AgenceDetail, CreateAdminAgenceRequest, PlanEnum } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { AgenceStackParamList } from '../../navigation/AppNavigator';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
@@ -56,17 +56,24 @@ const StatRow = ({ icon, label, value, color }: { icon: IconName; label: string;
 
 const AgenceDetailScreen = () => {
   const theme = useThemeColors();
-  const route = useRoute();
+  const route = useRoute<RouteProp<AgenceStackParamList, 'AgenceDetail'>>();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-  const { agenceId } = route.params as { agenceId: number };
+  const { agenceId, ville } = route.params as { agenceId: number; ville?: string };
   
   const [adminModalVisible, setAdminModalVisible] = useState(false);
-  const [newAdmin, setNewAdmin] = useState({ name: '', email: '', password: '' });
+  const [newAdmin, setNewAdmin] = useState<CreateAdminAgenceRequest>({
+    name: '',
+    email: '',
+    password: '',
+    password_confirmation: '',
+    telephone: '',
+    Idagence: agenceId,
+});
 
   const { data: agence, isLoading } = useQuery({
     queryKey: ['agence', agenceId],
-    queryFn: () => agencesApi.getById(agenceId),
+    queryFn: () => agencesApi.getByIdDetail(agenceId),
   });
 
   const statusMutation = useMutation({
@@ -83,8 +90,18 @@ const AgenceDetailScreen = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['agence', agenceId] });
       setAdminModalVisible(false);
-      setNewAdmin({ name: '', email: '', password: '' });
+      setNewAdmin({
+        name: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+        telephone: '',
+        Idagence: agenceId,
+      });
     },
+    onError: (error: any) => {
+      Alert.alert("Erreur", error.message || "Impossible de créer l'admin");
+    }
   });
 
   const handleStatusChange = (status: 'actif' | 'suspendu' | 'ferme') => {
@@ -102,12 +119,7 @@ const AgenceDetailScreen = () => {
   };
 
   const handleCreateAdmin = () => {
-    adminMutation.mutate({
-      name: newAdmin.name,
-      email: newAdmin.email,
-      password: newAdmin.password,
-      agence_id: agenceId,
-    });
+    adminMutation.mutate(newAdmin);
   };
 
   if (isLoading) {
@@ -204,7 +216,7 @@ const AgenceDetailScreen = () => {
           <InfoRow icon="email" label="Email" value={agence.email} />
           <InfoRow icon="phone" label="Téléphone" value={agence.telephone || 'N/A'} />
           <InfoRow icon="map-marker" label="Adresse" value={agence.adresse || 'N/A'} />
-          <InfoRow icon="city" label="Ville" value={agence.ville || 'N/A'} />
+          <InfoRow icon="city" label="Ville" value={agence.ville || ville || 'N/A'} />
         </View>
 
         {/* KPI Stats */}
@@ -222,7 +234,7 @@ const AgenceDetailScreen = () => {
         </View>
 
         {/* Admin Agence */}
-        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+        <View style={[styles.section, { backgroundColor: theme.surface} ]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               <MaterialCommunityIcons name="shield-account" size={18} color={theme.primary} /> Administrateur
@@ -235,14 +247,15 @@ const AgenceDetailScreen = () => {
               <Text style={[styles.addAdminText, { color: theme.primary }]}>Ajouter</Text>
             </TouchableOpacity>
           </View>
-          {agence.adminAgence ? (
-            <View style={styles.adminCard}>
+          {agence.admin_agence ? (
+            <View style={[styles.adminCard, {backgroundColor: theme.surfaceVariant, borderRadius: 12}]}>
               <View style={[styles.adminAvatar, { backgroundColor: theme.primary }]}>
-                <Text style={styles.adminAvatarText}>{agence.adminAgence.name.charAt(0)}</Text>
+                <Text style={styles.adminAvatarText}>{agence.admin_agence.name.charAt(0)}</Text>
               </View>
               <View style={styles.adminInfo}>
-                <Text style={[styles.adminName, { color: theme.text }]}>{agence.adminAgence.name}</Text>
-                <Text style={[styles.adminEmail, { color: theme.textSecondary }]}>{agence.adminAgence.email}</Text>
+                <Text style={[styles.adminName, { color: theme.text }]}>{agence.admin_agence.name}</Text>
+                <Text style={[styles.adminPhone, { color: theme.textSecondary }]}>{agence.admin_agence.telephone}</Text>
+                <Text style={[styles.adminEmail, { color: theme.secondary }]}>{agence.admin_agence.email}</Text>
               </View>
             </View>
           ) : (
@@ -304,7 +317,7 @@ const AgenceDetailScreen = () => {
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
               value={newAdmin.name}
               onChangeText={(text) => setNewAdmin({ ...newAdmin, name: text })}
-              placeholder="Papa Diop"
+              placeholder="michael owen"
               placeholderTextColor={theme.textMuted}
             />
 
@@ -313,10 +326,19 @@ const AgenceDetailScreen = () => {
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
               value={newAdmin.email}
               onChangeText={(text) => setNewAdmin({ ...newAdmin, email: text })}
-              placeholder="admin@dakar-transport.com"
+              placeholder="admin@beni-express.com"
               placeholderTextColor={theme.textMuted}
               keyboardType="email-address"
               autoCapitalize="none"
+            />
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Téléphone *</Text>
+            <TextInput
+              style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
+              value={newAdmin.telephone}
+              onChangeText={(text) => setNewAdmin({ ...newAdmin, telephone: text })}
+              placeholder="770112233"
+              placeholderTextColor={theme.textMuted}
+              keyboardType="phone-pad"
             />
 
             <Text style={[styles.label, { color: theme.textSecondary }]}>Mot de passe *</Text>
@@ -329,10 +351,20 @@ const AgenceDetailScreen = () => {
               secureTextEntry
             />
 
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Confirmer le mot de passe *</Text>
+            <TextInput
+              style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
+              value={newAdmin.password_confirmation}
+              onChangeText={(text) => setNewAdmin({ ...newAdmin, password_confirmation: text })}
+              placeholder="secret123"
+              placeholderTextColor={theme.textMuted}
+              secureTextEntry
+            />
+
             <TouchableOpacity
               style={[styles.submitButton, { backgroundColor: theme.primary }]}
               onPress={handleCreateAdmin}
-              disabled={adminMutation.isPending || !newAdmin.name || !newAdmin.email || !newAdmin.password}
+              disabled={adminMutation.isPending || !newAdmin.name || !newAdmin.email || !newAdmin.password || !newAdmin.password_confirmation || !newAdmin.telephone}
             >
               {adminMutation.isPending ? (
                 <ActivityIndicator color="#fff" />
@@ -408,7 +440,7 @@ const styles = StyleSheet.create({
   statContent: { flex: 1 },
   statValue: { fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
   statLabel: { fontSize: 12 },
-  adminCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  adminCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
   adminAvatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   adminAvatarText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
   adminInfo: { flex: 1 },
@@ -429,6 +461,11 @@ const styles = StyleSheet.create({
   input: { height: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
   submitButton: { height: 50, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginTop: 20 },
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  adminPhone: {
+  fontSize: 12,
+  marginTop: 2,
+},
+
 });
 
 export default AgenceDetailScreen;

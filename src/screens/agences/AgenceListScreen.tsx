@@ -1,6 +1,6 @@
 
 // src/screens/agences/AgenceListScreen.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -92,7 +92,7 @@ const AgenceListScreen = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  const [modalVisible, setModalVisible] = useState(false);
+  
   const [newAgence, setNewAgence] = useState({
     nom: '',
     email: '',
@@ -106,37 +106,31 @@ const AgenceListScreen = () => {
     queryFn: () => agencesApi.getAll(page, filterStatus),
   });
 
-  const createMutation = useMutation({
-    mutationFn: agencesApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['agences'] });
-      setModalVisible(false);
-      setNewAgence({ nom: '', email: '', telephone: '', adresse: '', ville: '' });
-    },
-  });
+
 
   //const agences = data || [];
   // Si ton backend renvoie { data: Agence[], last_page: number, ... }
   //const agences: Agence[] = data?.data ?? [];
   // Typage explicite
-  const agences: Agence[] = Array.isArray(data) ? data : (data?.data ?? []);
+  //const agences: Agence[] = Array.isArray(data) ? data : (data?.data ?? []);
+  const [agences, setAgences] = useState<Agence[]>([]);
 
-
+  useEffect(() => {
+    if (data?.data) {
+      setAgences((prev) => {
+        const merged = [...prev, ...data.data];
+        return merged.filter(
+          (agence, index, self) =>
+            index === self.findIndex((a) => a.Idagence === agence.Idagence)
+        );
+      });
+    }
+  }, [data]);
 
   const loadMore = () => {
     if (data && page < data.last_page) {
       setPage(page + 1);
     }
-  };
-
-  const handleCreate = () => {
-    createMutation.mutate({
-      nom: newAgence.nom,
-      email: newAgence.email,
-      telephone: newAgence.telephone || undefined,
-      adresse: newAgence.adresse || undefined,
-      ville: newAgence.ville || undefined,
-    });
   };
   
   const filterButtons = [
@@ -170,7 +164,7 @@ const AgenceListScreen = () => {
       <ScrollView 
         horizontal 
         showsHorizontalScrollIndicator={false} 
-        style={styles.filterContainer}
+        style={[styles.filterContainer, {minHeight: 60}]}
         contentContainerStyle={styles.filterContent}
       >
         {filterButtons.map((btn) => (
@@ -204,12 +198,12 @@ const AgenceListScreen = () => {
         
         <FlatList<Agence>
           
-          data={agences}
+          data= {agences}
           keyExtractor={(item) => item.Idagence.toString()}
           renderItem={({ item }) => (
             <AgenceItem
               agence={item}
-              onPress={() => navigation.navigate('AgenceForm', { agence: item })}
+              onPress={() => navigation.navigate('AgenceDetail', { agenceId: item.Idagence })}
             />
           )}
           contentContainerStyle={styles.list}
@@ -221,90 +215,7 @@ const AgenceListScreen = () => {
           ListEmptyComponent={renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
-
       )}
-
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                Nouvelle agence
-              </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <MaterialCommunityIcons name="close" size={24} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.modalBody}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Nom *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newAgence.nom}
-                onChangeText={(text) => setNewAgence({ ...newAgence, nom: text })}
-                placeholder="Agence Dakar"
-                placeholderTextColor={theme.textMuted}
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Email *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newAgence.email}
-                onChangeText={(text) => setNewAgence({ ...newAgence, email: text })}
-                placeholder="contact@dakar-transport.com"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Téléphone</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newAgence.telephone}
-                onChangeText={(text) => setNewAgence({ ...newAgence, telephone: text })}
-                placeholder="771234567"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="phone-pad"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Adresse</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newAgence.adresse}
-                onChangeText={(text) => setNewAgence({ ...newAgence, adresse: text })}
-                placeholder="Rue 10, Dakar"
-                placeholderTextColor={theme.textMuted}
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Ville</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newAgence.ville}
-                onChangeText={(text) => setNewAgence({ ...newAgence, ville: text })}
-                placeholder="Dakar"
-                placeholderTextColor={theme.textMuted}
-              />
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.submitButton, { backgroundColor: theme.primary }]}
-              onPress={handleCreate}
-              disabled={createMutation.isPending || !newAgence.nom || !newAgence.email}
-            >
-              {createMutation.isPending ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.submitButtonText}>Créer</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
@@ -334,11 +245,6 @@ const styles = StyleSheet.create({
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
   loader: { flex: 1, justifyContent: 'center' },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold' },
-  modalBody: { marginBottom: 20 },
   label: { fontSize: 14, marginBottom: 6, marginTop: 12 },
   input: { height: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
   submitButton: { height: 50, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
@@ -346,8 +252,3 @@ const styles = StyleSheet.create({
 });
 
 export default AgenceListScreen;
-
-
-
-
-

@@ -1,6 +1,6 @@
 // src/api/agences.ts
 import { apiClient, handleApiError } from './client';
-import { Agence, PaginatedResponse, ApiError, AgenceDetail, User } from '../types/models';
+import { Agence, PaginatedResponse, ApiError, AgenceDetail, User, CreateAdminAgenceResponse, CreateAdminAgenceRequest } from '../types/models';
 import { AxiosError } from 'axios';
 
 export interface CreateAgenceRequest {
@@ -31,6 +31,12 @@ export const agencesApi = {
       throw new Error(handleApiError(error as AxiosError));
     }
   },
+
+  getByIdDetail: async (id: number): Promise<AgenceDetail> => {
+    const response = await apiClient.get<AgenceDetail>(`/agences/${id}/detail`);
+    return response.data;
+  },
+
 
   create: async (data: CreateAgenceRequest): Promise<Agence> => {
     try {
@@ -77,13 +83,15 @@ export const agencesApi = {
   },
 
   // Admin Agence creation
-  createAdminAgence: async (data: { name: string; email: string; password: string; agence_id: number }): Promise<User> => {
+  
+  createAdminAgence: async (data: CreateAdminAgenceRequest): Promise<CreateAdminAgenceResponse> => {
     try {
-      const response = await apiClient.post<User>('/users/admin-agence', data);
+      const response = await apiClient.post<CreateAdminAgenceResponse>('/admin/users/admin-agence', data);
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
   },
+  
 };
 

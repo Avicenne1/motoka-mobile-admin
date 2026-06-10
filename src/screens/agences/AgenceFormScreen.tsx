@@ -14,12 +14,13 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { agencesApi } from '../../api/agences';
-import { Agence, PlanEnum, StatutAgenceEnum } from '../../types/models';
+import { Agence, PlanEnum} from '../../types/models';
 import FormField from '../../components/forms/FormField';
 import SelectField from '../../components/forms/SelectField';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {RouteProp} from '@react-navigation/native';
 import { AgenceStackParamList } from '../../navigation/AppNavigator';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -30,12 +31,12 @@ interface FormErrors {
   adresse?: string;
   ville?: string;
   plan_enum?: string;
-  statut_enum?: string;
+  //statut_enum?: string;
 }
 
 const AgenceFormScreen = () => {
   const theme = useThemeColors();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<AgenceStackParamList>>();
   const route = useRoute<RouteProp<AgenceStackParamList, 'AgenceForm'>>();
   const queryClient = useQueryClient();
 
@@ -51,26 +52,8 @@ const AgenceFormScreen = () => {
     adresse: editingAgence?.adresse || '',
     ville: editingAgence?.ville || '',
     plan_enum: (editingAgence?.plan_enum as PlanEnum | 'business' | 'enterprise' | 'starter'),
-    statut_enum: (editingAgence?.statut_enum || 'actif')
+    //statut_enum: (editingAgence?.statut_enum || 'actif')
   });
-
-  const statutOptions = [
-  { value: 'actif', label: 'Actif', icon: 'check-circle' as IconName },
-  { value: 'suspendu', label: 'Suspendu', icon: 'pause-circle' as IconName },
-  { value: 'ferme', label: 'Fermé', icon: 'close-circle' as IconName },
-];
-
-<SelectField
-  label="Statut de l'agence"
-  value={formData.statut_enum}
-  options={statutOptions}
-  onSelect={(value) => setFormData({ ...formData, statut_enum: value as StatutAgenceEnum })}
-  required
-  error={errors.statut_enum}
-/>
-
-
- 
 
   const planOptions : {value: PlanEnum, label:string; icon?: IconName}[]= [
     { value: 'starter', label: 'Starter', icon: 'star-outline' },
@@ -113,11 +96,7 @@ const AgenceFormScreen = () => {
 
   const updateMutation = useMutation({
     mutationFn: (data: Partial<Agence>) => agencesApi.update(editingAgence!.Idagence, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['agences'] });
-      queryClient.invalidateQueries({ queryKey: ['agence', editingAgence!.Idagence] });
-      navigation.goBack();
-    },
+    
   });
   
 
@@ -133,14 +112,26 @@ const AgenceFormScreen = () => {
       //logo_url: undefined, // ou champ optionnel
       ville: formData.ville.trim() || undefined,
       plan_enum: formData.plan_enum as PlanEnum,
-      statut_enum: formData.statut_enum as StatutAgenceEnum, 
+      //statut_enum: formData.statut_enum as StatutAgenceEnum, 
     };
 
     if (isEditing) {
-      updateMutation.mutate(data);
+      updateMutation.mutate(data, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ['agences'] });
+          queryClient.invalidateQueries({ queryKey: ['agence', editingAgence!.Idagence] });
+          navigation.navigate('AgenceDetail', { agenceId: editingAgence!.Idagence, ville: data.ville }); 
+        },
+      });
     } else {
-      createMutation.mutate(data);
+      createMutation.mutate(data, {
+        onSuccess: (newAgence) => {
+          queryClient.invalidateQueries({ queryKey: ['agences'] });
+          navigation.navigate('AgenceDetail', { agenceId: newAgence.Idagence, ville: data.ville }); 
+        },
+      });
     }
+
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
@@ -227,19 +218,6 @@ const AgenceFormScreen = () => {
             error={errors.ville}
           />
           <SelectField
-            label = "Statu de l'agence"
-            value={formData.statut_enum}
-            options={[
-              { value: 'actif', label: 'Actif', icon: 'check-circle' as IconName },
-              { value: 'suspendu', label: 'Suspendu', icon: 'pause-circle' as IconName },
-              { value: 'ferme', label: 'Fermé', icon: 'close-circle' as IconName }
-            ]}
-            onSelect={(value) => setFormData({ ...formData, statut_enum: value as StatutAgenceEnum })}
-            required
-            error={errors.statut_enum}
-          />
-
-          <SelectField
             label="Formule d'abonnement"
             value={formData.plan_enum}
             options={planOptions}
@@ -249,7 +227,6 @@ const AgenceFormScreen = () => {
           />
         </View>
 
-        {/* Submit */}
         <TouchableOpacity
           style={[styles.submitButton, { backgroundColor: theme.primary }]}
           onPress={handleSubmit}

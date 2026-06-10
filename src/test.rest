@@ -1,0 +1,38 @@
+### Login pour récupérer un token
+POST http://localhost:8000/api/login
+Content-Type: application/json
+
+{
+  "email": "admin@motoka.com",
+  "password": "motoka1234"
+}
+
+### Récupérer la liste des agences
+### Détail agence avec admin
+GET http://localhost:8000/api/agences/1/detail
+Authorization: Bearer 99|eFYpEgfPQjLZT43SGHWC1h1yBtReosnpGCB6z6pNb7885954
+Content-Type: application/json
+
+### Vérifier adminAgence pour agence 1
+GET http://localhost:8000/api/test-admin/1
+Authorization: Bearer 98|Z7g8MxP6NXLeZZQ8dOE0CZqP9CFO1my8clwcuw7Tc62ca7e4
+Content-Type: application/json
+
+### Récupérer la liste des succursales
+GET http://localhost:8000/api/agences/1/succursales
+Authorization: Bearer 98|eFYpEgfPQjLZT43SGHWC1h1yBtReosnpGCB6z6pNb7885954
+Content-Type: application/json
+
+### Test chauffeur 
+GET http://localhost:8000/api/agences/1/chauffeurs
+Authorization: Bearer eFYpEgfPQjLZT43SGHWC1h1yBtReosnpGCB6z6pNb7885954
+Content-Type: application/json
+
+### Récupérer la liste des courses
+GET http://localhost:8000/api/agences/1/courses
+Authorization: Bearer eFYpEgfPQjLZT43SGHWC1h1yBtReosnpGCB6z6pNb7885954
+Content-Type: application/json
+
+
+
+
