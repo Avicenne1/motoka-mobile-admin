@@ -117,15 +117,22 @@ const AgenceListScreen = () => {
 
   useEffect(() => {
     if (data?.data) {
-      setAgences((prev) => {
-        const merged = [...prev, ...data.data];
-        return merged.filter(
-          (agence, index, self) =>
-            index === self.findIndex((a) => a.Idagence === agence.Idagence)
-        );
-      });
+      if (page === 1) {
+        // Nouveau filtre ou reset → on remplace
+        setAgences(data.data);
+      } else {
+        // Scroll infini → on merge
+        setAgences((prev) => {
+          const merged = [...prev, ...data.data];
+          return merged.filter(
+            (agence, index, self) =>
+              index === self.findIndex((a) => a.Idagence === agence.Idagence)
+          );
+        });
+      }
     }
-  }, [data]);
+  }, [data, page, filterStatus]);
+
 
   const loadMore = () => {
     if (data && page < data.last_page) {
@@ -180,6 +187,7 @@ const AgenceListScreen = () => {
             onPress={() => {
               setFilterStatus(btn.value);
               setPage(1);
+              setAgences([]);
             }}
           >
             <Text style={[
