@@ -82,16 +82,16 @@ export interface Vehicule {
   Idvehicule: number;
   immatriculation: string;
   TypeVehicule: TypeVehiculeEnum;
-  marque?: string;
-  modele?: string;
-  couleur?: string;
-  annee?: string;
-  Capacite?: number;
+  marque?: string | null;
+  modele?: string | null;
+  couleur?: string | null;
+  annee?: string | null;
+  Capacite?: number | null;
   statut_enum: StatutVehiculeEnum;
-  Date_Expir_Assurance?: string;
-  visiteTech?: string;
-  kilometrage?: number;
-  Idagence?: number;
+  Date_Expir_Assurance?: string | null;
+  visiteTech?: string | null;
+  kilometrage?: number | null;
+  Idagence?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -99,21 +99,21 @@ export interface Vehicule {
 export interface Chauffeur {
   Idchauffeur: number;
   nomChauffeur: string;
-  telephone?: string;
-  adresse?: string;
-  numeroPermis?: string;
-  Url_Permis?: string;
-  photo?: string;
-  DateValidite?: string;
+  telephone?: string | null;
+  adresse?: string | null;
+  numeroPermis?: string | null;
+  Url_Permis?: string | null;
+  photo?: string | null;
+  DateValidite?: string | null;
   statut_Enum: StatutChauffeurEnum;
-  salaireBase?: number;
-  DateEmbauche?: string;
-  commission?: number;
-  revenu?: number;
-  NbreCourse?: number;
-  NoteMoyenne?: number;
-  Idutilisateur?: number;
-  Idagence?: number;
+  salaireBase?: number | null;
+  DateEmbauche?: string | null;
+  commission?: number | null;
+  revenu?: number | null;
+  NbreCourse?: number | null;
+  NoteMoyenne?: number | null;
+  Idutilisateur?: number | null;
+  Idagence?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -191,11 +191,17 @@ export interface Abonnement {
 export interface AgenceDetail extends Agence {
   abonnement?: Abonnement;
   admin_agence?: User;
-  nombreSuccursales?: number;
-  nombreVehicules?: number;
-  nombreChauffeurs?: number;
-  nombreCourses?: number;
+  succursales_count?: number;
+  vehicules_count?: number;
+  chauffeurs_count?: number;
+  courses_count?: number;
   revenusTotal?: number;
+
+  succursales?: Succursale[];
+  vehicules?: Vehicule[];
+  chauffeurs?: Chauffeur[]
+  depense? : Depense[];
+  courses?: Course[];
 }
 
 export interface VehiculeDetail extends Vehicule {
@@ -337,3 +343,26 @@ export interface SalaireChauffeur {
   nbre_courses: number;
   revenu_course: number;
 }
+
+export interface Depense {
+  Iddepense: number;
+  Idagence: number;
+  montant: number;
+  description?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+
+export interface Succursale {
+  Idsuccursale: number;
+  Idagence: number;
+  nom: string;
+  ville: string;
+  adresse: string;
+  telephone: string;
+  Idmanager?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+

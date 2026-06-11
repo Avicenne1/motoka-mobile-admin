@@ -225,11 +225,11 @@ const AgenceDetailScreen = () => {
             <MaterialCommunityIcons name="chart-bar" size={18} color={theme.primary} /> Statistiques
           </Text>
           <View style={styles.statsGrid}>
-            <StatRow icon="office-building" label="Succursales" value={String(agence.nombreSuccursales || 0)} color={theme.primary} />
-            <StatRow icon="truck" label="Véhicules" value={String(agence.nombreVehicules || 0)} color={theme.success} />
-            <StatRow icon="account-group" label="Chauffeurs" value={String(agence.nombreChauffeurs || 0)} color={theme.info} />
-            <StatRow icon="routes" label="Courses" value={String(agence.nombreCourses || 0)} color={theme.warning} />
-            <StatRow icon="cash" label="Revenus" value={`${(agence.revenusTotal || 0).toLocaleString()} FCFA`} color={theme.success} />
+            <StatRow icon="office-building" label="Succursales" value={String(agence.succursales_count || 0)} color={theme.primary} />
+            <StatRow icon="truck" label="Véhicules" value={String(agence.vehicules_count || 0)} color={theme.success} />
+            <StatRow icon="account-group" label="Chauffeurs" value={String(agence.chauffeurs_count || 0)} color={theme.info} />
+            <StatRow icon="routes" label="Courses" value={String(agence.courses_count || 0)} color={theme.warning} />
+            <StatRow icon="cash" label="Revenus" value={`${(agence.revenusTotal || 0).toLocaleString()} FC`} color={theme.success} />
           </View>
         </View>
 
