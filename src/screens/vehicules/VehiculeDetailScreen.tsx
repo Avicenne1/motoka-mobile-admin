@@ -16,7 +16,8 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { useThemeColors } from '../../stores/themeStore';
 import { vehiculesApi } from '../../api/vehicules';
 import { VehiculeDetail, StatutVehiculeEnum } from '../../types/models';
-//import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { RouteProp } from '@react-navigation/native';
+import { VehiculeStackParamList } from '../../navigation/AppNavigator';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -40,10 +41,13 @@ const StatusBadge = ({ status }: { status: StatutVehiculeEnum }) => {
 
 const VehiculeDetailScreen = () => {
   const theme = useThemeColors();
-  const route = useRoute();
+  const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeDetail'>>();
+  const { vehiculeId } = route.params as { vehiculeId: number };
+
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-  const { vehiculeId } = route.params as { vehiculeId: number };
+  
+  //const { vehiculeId } = route.params as { vehiculeId: number };
 
   const [activeTab, setActiveTab] = useState<'info' | 'maintenance' | 'alertes'>('info');
   const [statusModalVisible, setStatusModalVisible] = useState(false);
@@ -109,32 +113,123 @@ const VehiculeDetailScreen = () => {
         {/* Header Card */}
         <View style={[styles.headerCard, { backgroundColor: theme.surface }]}>
           <View style={styles.headerTop}>
-            <View style={[styles.typeIcon, { backgroundColor: theme.primary + '20' }]}>
-              <MaterialCommunityIcons name={typeIcons[vehicule.TypeVehicule]} size={32} color={theme.primary} />
+            <View
+              style={[
+                styles.typeIcon,
+                { backgroundColor: theme.primary + '20' },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name={typeIcons[vehicule.type]}
+                size={34}
+                color={theme.primary}
+              />
             </View>
+
             <View style={styles.headerInfo}>
-              <Text style={[styles.immatriculation, { color: theme.text }]}>
+              <Text
+                style={[
+                  styles.immatriculation,
+                  { color: theme.text },
+                ]}
+              >
                 {vehicule.immatriculation}
               </Text>
-              <Text style={[styles.marque, { color: theme.textSecondary }]}>
+
+              <Text
+                style={[
+                  styles.marque,
+                  { color: theme.textSecondary },
+                ]}
+              >
                 {vehicule.marque} {vehicule.modele}
               </Text>
+
+              <Text
+                style={[
+                  styles.vehicleType,
+                  { color: theme.textMuted },
+                ]}
+              >
+                {vehicule.type.toUpperCase()}
+              </Text>
             </View>
-            <TouchableOpacity
-              style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
-              onPress={() => setStatusModalVisible(true)}
-            >
-              <StatusBadge status={vehicule.statut_enum} />
-            </TouchableOpacity>
+
+            <StatusBadge status={vehicule.statut} />
           </View>
 
           <View style={styles.quickStats}>
-            <QuickStat icon="gauge" label="Kilométrage" value={`${vehicule.kilometrage?.toLocaleString() || '0'} km`} />
-            <QuickStat icon="seat-passenger" label="Capacité" value={String(vehicule.Capacite || 'N/A')} />
-            <QuickStat icon="palette" label="Couleur" value={vehicule.couleur || 'N/A'} />
+            <QuickStat
+              icon="gauge"
+              label="Km"
+              value={`${vehicule.kilometrage ?? 0}`}
+            />
+
+            <QuickStat
+              icon="account-group"
+              label="Places"
+              value={String(
+                vehicule.capacite?.passagers ?? '0'
+              )}
+            />
+
+            <QuickStat
+              icon="palette"
+              label="Couleur"
+              value={vehicule.couleur || '-'}
+            />
           </View>
         </View>
+        {/* Bouton d'actions*/}
+        <View
+          style={[
+            styles.section,
+            { backgroundColor: theme.surface },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: theme.text },
+            ]}
+          >
+            Changer le statut
+          </Text>
 
+          <View style={styles.statusActions}>
+            {(
+              [
+                'disponible',
+                'en_mission',
+                'maintenance',
+                'hors_service',
+              ] as StatutVehiculeEnum[]
+            ).map((status) => (
+              <TouchableOpacity
+                key={status}
+                style={[
+                  styles.statusActionButton,
+                  {
+                    backgroundColor:
+                      vehicule.statut === status
+                        ? theme.primary + '15'
+                        : theme.surfaceVariant,
+                    borderColor:
+                      vehicule.statut === status
+                        ? theme.primary
+                        : 'transparent',
+                  },
+                ]}
+                onPress={() =>
+                  handleStatusChange(status)
+                }
+              >
+                <StatusBadge status={status} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+        
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
           {(['info', 'maintenance', 'alertes'] as const).map((tab) => (
@@ -152,38 +247,153 @@ const VehiculeDetailScreen = () => {
 
         {/* Tab Content */}
         {activeTab === 'info' && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Informations générales</Text>
-            <InfoRow icon="identifier" label="Immatriculation" value={vehicule.immatriculation} />
-            <InfoRow icon="car-info" label="Type" value={vehicule.TypeVehicule} />
-            <InfoRow icon="car" label="Marque" value={vehicule.marque || 'N/A'} />
-            <InfoRow icon="car-shift-pattern" label="Modèle" value={vehicule.modele || 'N/A'} />
-            <InfoRow icon="palette" label="Couleur" value={vehicule.couleur || 'N/A'} />
-            <InfoRow icon="calendar" label="Année" value={vehicule.annee ? new Date(vehicule.annee).getFullYear().toString() : 'N/A'} />
-            <InfoRow icon="seat-passenger" label="Capacité" value={String(vehicule.Capacite || 'N/A')} />
-            <InfoRow icon="gauge" label="Kilométrage" value={`${vehicule.kilometrage?.toLocaleString() || '0'} km`} />
-            <InfoRow icon="shield-car" label="Assurance expire" value={vehicule.Date_Expir_Assurance ? new Date(vehicule.Date_Expir_Assurance).toLocaleDateString('fr-FR') : 'N/A'} />
-            <InfoRow icon="car-wrench" label="Visite technique" value={vehicule.visiteTech ? new Date(vehicule.visiteTech).toLocaleDateString('fr-FR') : 'N/A'} />
+          <View
+            style={[
+              styles.section,
+              { backgroundColor: theme.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: theme.text },
+              ]}
+            >
+              Identification
+            </Text>
 
-            {vehicule.agence && (
-              <View style={[styles.agenceCard, { backgroundColor: theme.surfaceVariant }]}>
-                <MaterialCommunityIcons name="office-building" size={20} color={theme.primary} />
-                <View style={styles.agenceInfo}>
-                  <Text style={[styles.agenceLabel, { color: theme.textSecondary }]}>Agence</Text>
-                  <Text style={[styles.agenceName, { color: theme.text }]}>{vehicule.agence.nom}</Text>
-                </View>
-              </View>
-            )}
+            <InfoRow
+              icon="identifier"
+              label="Immatriculation"
+              value={vehicule.immatriculation}
+            />
 
-            {vehicule.chauffeur && (
-              <View style={[styles.chauffeurCard, { backgroundColor: theme.surfaceVariant }]}>
-                <MaterialCommunityIcons name="account" size={20} color={theme.info} />
-                <View style={styles.chauffeurInfo}>
-                  <Text style={[styles.chauffeurLabel, { color: theme.textSecondary }]}>Chauffeur assigné</Text>
-                  <Text style={[styles.chauffeurName, { color: theme.text }]}>{vehicule.chauffeur.nomChauffeur}</Text>
-                </View>
-              </View>
-            )}
+            <InfoRow
+              icon="car-info"
+              label="Type"
+              value={vehicule.type}
+            />
+
+            <InfoRow
+              icon="car"
+              label="Marque"
+              value={vehicule.marque || 'N/A'}
+            />
+
+            <InfoRow
+              icon="car-shift-pattern"
+              label="Modèle"
+              value={vehicule.modele || 'N/A'}
+            />
+
+            <InfoRow
+              icon="palette"
+              label="Couleur"
+              value={vehicule.couleur || 'N/A'}
+            />
+
+            <InfoRow
+              icon="account-tie"
+              label="Propriétaire"
+              value={vehicule.proprietaire_type}
+            />
+          </View>
+          
+        )}
+        {activeTab === 'info' &&(
+          <View
+            style={[
+              styles.section,
+              { backgroundColor: theme.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: theme.text },
+              ]}
+            >
+              Capacités
+            </Text>
+
+            <InfoRow
+              icon="account-group"
+              label="Passagers"
+              value={String(
+                vehicule.capacite?.passagers ?? 'N/A'
+              )}
+            />
+
+            <InfoRow
+              icon="weight"
+              label="Charge"
+              value={`${vehicule.capacite?.poids ?? 'N/A'} kg`}
+            />
+
+            <InfoRow
+              icon="bag-suitcase"
+              label="Bagages"
+              value={`${vehicule.capacite?.volume_bagages ?? 'N/A'} L`}
+            />
+
+            <InfoRow
+              icon="car-multiple"
+              label="Capacité globale"
+              value={String(
+                vehicule.capacite?.globale ?? 'N/A'
+              )}
+            />
+          </View>
+        )}
+        {activeTab === 'info' && (
+          <View
+            style={[
+              styles.section,
+              { backgroundColor: theme.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: theme.text },
+              ]}
+            >
+              Documents & conformité
+            </Text>
+
+            <InfoRow
+              icon="shield-car"
+              label="Assurance"
+              value={
+                vehicule.dates_importantes
+                  ?.expiration_assurance
+                  ? new Date(
+                      vehicule.dates_importantes
+                        .expiration_assurance
+                    ).toLocaleDateString('fr-FR')
+                  : 'N/A'
+              }
+            />
+
+            <InfoRow
+              icon="clipboard-check"
+              label="Visite technique"
+              value={
+                vehicule.dates_importantes
+                  ?.visite_technique
+                  ? new Date(
+                      vehicule.dates_importantes
+                        .visite_technique
+                    ).toLocaleDateString('fr-FR')
+                  : 'N/A'
+              }
+            />
+
+            <InfoRow
+              icon="gauge"
+              label="Kilométrage"
+              value={`${vehicule.kilometrage ?? 0} km`}
+            />
           </View>
         )}
 
@@ -204,7 +414,7 @@ const VehiculeDetailScreen = () => {
                       </Text>
                     </View>
                     <Text style={[styles.maintenanceCost, { color: theme.success }]}>
-                      {m.CoutMaintenance.toLocaleString()} FCFA
+                      {m.CoutMaintenance.toLocaleString()} FC
                     </Text>
                   </View>
                   <Text style={[styles.maintenanceDesc, { color: theme.textSecondary }]}>{m.Description}</Text>
@@ -263,7 +473,7 @@ const VehiculeDetailScreen = () => {
                 disabled={statusMutation.isPending}
               >
                 <StatusBadge status={status} />
-                {vehicule.statut_enum === status && (
+                {vehicule.statut === status && (
                   <MaterialCommunityIcons name="check" size={20} color={theme.primary} />
                 )}
               </TouchableOpacity>
@@ -362,6 +572,26 @@ const styles = StyleSheet.create({
   statusOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1 },
   cancelButton: { marginTop: 16, padding: 14, borderRadius: 10, alignItems: 'center' },
   cancelText: { fontSize: 16, fontWeight: '600' },
+  vehicleType: {
+  fontSize: 12,
+  marginTop: 4,
+  fontWeight: '600',
+  letterSpacing: 1,
+},
+
+statusActions: {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  justifyContent: 'space-between',
+},
+
+statusActionButton: {
+  width: '48%',
+  marginBottom: 10,
+  borderRadius: 12,
+  padding: 12,
+  borderWidth: 1,
+},
 });
 
 export default VehiculeDetailScreen;

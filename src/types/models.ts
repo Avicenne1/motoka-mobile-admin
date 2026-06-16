@@ -79,21 +79,30 @@ export interface Agence {
 }
 
 export interface Vehicule {
-  Idvehicule: number;
+  id: number;
   immatriculation: string;
-  TypeVehicule: TypeVehiculeEnum;
+  type: TypeVehiculeEnum;
   marque?: string | null;
   modele?: string | null;
   couleur?: string | null;
   annee?: string | null;
-  Capacite?: number | null;
-  statut_enum: StatutVehiculeEnum;
-  Date_Expir_Assurance?: string | null;
-  visiteTech?: string | null;
+  capacite:{
+    globale:number | null;
+    passagers: number | null;
+    poids: number | null;
+    volume_bagages: number | null;
+  };
+  statut: StatutVehiculeEnum;
+  dates_importantes:{
+    expiration_assurance: string | null;
+    visite_technique: string | null;
+  };
   kilometrage?: number | null;
-  Idagence?: number | null;
+  Idagence?: number ;
   created_at: string;
   updated_at: string;
+  Idchauffeur?: string | null
+  proprietaire_type: string;
 }
 
 export interface Chauffeur {

@@ -11,6 +11,7 @@ import AgenceListScreen from '../screens/agences/AgenceListScreen';
 import AgenceDetailScreen from '../screens/agences/AgenceDetailScreen';
 import VehiculeListScreen from '../screens/vehicules/VehiculeListScreen';
 import VehiculeDetailScreen from '../screens/vehicules/VehiculeDetailScreen';
+import VehiculeFormScreen from '../screens/vehicules/VehiculeFormScreen';
 import CourseListScreen from '../screens/courses/CourseListScreen';
 import ChauffeurListScreen from '../screens/chauffeurs/ChauffeurListScreen';
 import NotificationScreen from '../screens/notifications/NotificationScreen';
@@ -20,7 +21,7 @@ import ChauffeurDetailScreen from '../screens/chauffeurs/ChauffeurDetailScreen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MoreMenuScreen from '../screens/navig/MoreMenuScreen';
 import AgenceFormScreen from '../screens/agences/AgenceFormScreen';
-import { Agence } from '../types/models';
+import { Agence, Vehicule } from '../types/models';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -58,6 +59,7 @@ export type AgenceStackParamList = {
 export type VehiculeStackParamList = {
   VehiculeList: undefined;
   VehiculeDetail: { vehiculeId: number };
+  VehiculeForm:{vehicule?: Vehicule} | undefined;
 };
 export type CourseStackParamList = {
   CourseList: undefined;
@@ -138,6 +140,7 @@ const VehiculeNavigator = () => {
     >
       <VehiculeStack.Screen name="VehiculeList" component={VehiculeListScreen} options={{ headerShown: false }} />
       <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ headerShown: false }} />
+      <VehiculeStack.Screen name="VehiculeForm" component={VehiculeFormScreen} options={{ headerShown: false }} />
     </VehiculeStack.Navigator>
   );
 };

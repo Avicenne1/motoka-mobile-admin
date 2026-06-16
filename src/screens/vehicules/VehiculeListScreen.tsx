@@ -22,6 +22,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { VehiculeStackParamList } from '../../navigation/AppNavigator';
+
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
 
@@ -56,7 +57,7 @@ const VehiculeItem = ({
     >
       <View style={styles.itemHeader}>
         <View style={[styles.iconContainer, { backgroundColor: theme.primary + '20' }]}>
-          <MaterialCommunityIcons name={typeIcons[vehicule.TypeVehicule]} size={20} color={theme.primary} />
+          <MaterialCommunityIcons name={typeIcons[vehicule.type]} size={20} color={theme.primary} />
         </View>
         <View style={styles.itemContent}>
           <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
@@ -66,18 +67,18 @@ const VehiculeItem = ({
             {vehicule.marque} {vehicule.modele}
           </Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: statusColors[vehicule.statut_enum] + '20' }]}>
-          <Text style={[styles.badgeText, { color: statusColors[vehicule.statut_enum] }]}>
-            {vehicule.statut_enum}
+        <View style={[styles.badge, { backgroundColor: statusColors[vehicule.statut] + '20' }]}>
+          <Text style={[styles.badgeText, { color: statusColors[vehicule.statut] }]}>
+            {vehicule.statut}
           </Text>
         </View>
-      </View>
+      </View> 
       <View style={styles.itemFooter}>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="gauge" size={12} /> {vehicule.kilometrage?.toLocaleString() || '0'} km
         </Text>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="seat-passenger" size={12} /> Cap: {vehicule.Capacite || 'N/A'}
+          <MaterialCommunityIcons name="seat-passenger" size={12} /> Cap: {vehicule.capacite.passagers || 'N/A'}
         </Text>
       </View>
     </TouchableOpacity>
@@ -97,6 +98,7 @@ const VehiculeListScreen = () => {
     marque: '',
     modele: '',
     Capacite: '',
+    Idagence: '',
   });
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
@@ -115,6 +117,7 @@ const VehiculeListScreen = () => {
         marque: '',
         modele: '',
         Capacite: '',
+        Idagence: '',
       });
     },
   });
@@ -134,6 +137,7 @@ const VehiculeListScreen = () => {
       marque: newVehicule.marque || undefined,
       modele: newVehicule.modele || undefined,
       Capacite: newVehicule.Capacite ? parseInt(newVehicule.Capacite) : undefined,
+      Idagence: parseInt(newVehicule.Idagence)
     });
   };
 
@@ -142,6 +146,7 @@ const VehiculeListScreen = () => {
     { label: 'Dispo', value: 'disponible' },
     { label: 'Mission', value: 'en_mission' },
     { label: 'Maint.', value: 'maintenance' },
+    {label:'Hors.', value: 'hors_service'}
   ];
 
   const renderEmpty = () => (
@@ -160,7 +165,7 @@ const VehiculeListScreen = () => {
         <Text style={[styles.headerTitle, { color: theme.text }]}>Véhicules</Text>
         <TouchableOpacity 
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
-          onPress={() => setModalVisible(true)}
+          onPress={() => navigation.navigate('VehiculeForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
         </TouchableOpacity>
@@ -203,10 +208,10 @@ const VehiculeListScreen = () => {
       ) : (
         <FlatList
           data={vehicules}
-          keyExtractor={(item) => item.Idvehicule.toString()}
+          keyExtractor={(item) => item.id.toString()}
           renderItem={({ item }) => (
             <VehiculeItem vehicule={item} onPress={() => 
-              navigation.navigate('VehiculeDetail', { vehiculeId: item.Idvehicule })
+              navigation.navigate('VehiculeDetail', { vehiculeId: item.id})
             } />
           )}
           contentContainerStyle={styles.list}
@@ -297,6 +302,15 @@ const VehiculeListScreen = () => {
                 value={newVehicule.Capacite}
                 onChangeText={(text) => setNewVehicule({ ...newVehicule, Capacite: text })}
                 placeholder="1500"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="numeric"
+              />
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Agence ID *</Text>
+              <TextInput
+                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
+                value={newVehicule.Idagence}
+                onChangeText={(text) => setNewVehicule({ ...newVehicule, Idagence: text })}
+                placeholder="1"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="numeric"
               />
