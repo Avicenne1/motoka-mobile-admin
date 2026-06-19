@@ -12,7 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { chauffeursApi } from '../../api/chauffeurs';
-import { Chauffeur } from '../../types/models';
+import { Chauffeur, ChauffeurUser } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,11 +22,11 @@ const ChauffeurItem = ({
   chauffeur, 
   onPress 
 }: { 
-  chauffeur: Chauffeur; 
+  chauffeur: ChauffeurUser; 
   onPress: () => void;
 }) => {
   const theme = useThemeColors();
-  
+    
   const statusColors = {
     dispo: theme.success,
     en_course: theme.info,
@@ -41,6 +41,9 @@ const ChauffeurItem = ({
     suspendu: 'Suspendu',
   };
 
+  const profilComplete = chauffeur.chauffeur !== null;
+
+
   return (
     <TouchableOpacity
       style={[styles.item, { backgroundColor: theme.surface, borderColor: theme.border }]}
@@ -50,34 +53,49 @@ const ChauffeurItem = ({
       <View style={styles.itemHeader}>
         <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
           <Text style={styles.avatarText}>
-            {chauffeur.nomChauffeur.charAt(0).toUpperCase()}
+            {chauffeur.name.charAt(0).toUpperCase()}
           </Text>
         </View>
         <View style={styles.itemContent}>
           <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
-            {chauffeur.nomChauffeur}
+            {chauffeur.name}
           </Text>
           <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]}>
             {chauffeur.telephone || 'N/A'}
           </Text>
+          <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]}>
+            {chauffeur.email|| 'N/A'}
+          </Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: statusColors[chauffeur.statut_Enum] + '20' }]}>
-          <Text style={[styles.badgeText, { color: statusColors[chauffeur.statut_Enum] }]}>
-            {statusLabels[chauffeur.statut_Enum]}
+        <View style={[styles.badge, { backgroundColor: profilComplete? theme.success + '20' : theme.warning + '20' }]}>
+          <Text style={[styles.badgeText, { color: profilComplete?theme.success: theme.warning  }]}>
+            {profilComplete?'Profil completé':'Profil incomplet'}
           </Text>
         </View>
       </View>
+      {chauffeur.chauffeur ? (
       <View style={styles.itemFooter}>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="routes" size={12} /> {chauffeur.NbreCourse || 0} courses
+          <MaterialCommunityIcons name="routes" size={12} />{' '}
+          {chauffeur.chauffeur.NbreCourse || 0} courses
         </Text>
+
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="star" size={12} /> {chauffeur.NoteMoyenne || 'N/A'}
+          <MaterialCommunityIcons name="star" size={12} />{' '}
+          {chauffeur.chauffeur.NoteMoyenne || 'N/A'}
         </Text>
+
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="cash" size={12} /> {chauffeur.revenu?.toLocaleString() || '0'} FCFA
+          <MaterialCommunityIcons name="cash" size={12} />{' '}
+          {Number(chauffeur.chauffeur.revenu || 0).toLocaleString()} FCFA
         </Text>
       </View>
+    ) : (
+      <Text style={[styles.itemMeta, { color: theme.warning }]}>
+        Profil chauffeur non complété
+  </Text>
+)}
+      
     </TouchableOpacity>
   );
 };
@@ -118,6 +136,12 @@ const ChauffeurListScreen = () => {
             {data?.total || 0}
           </Text>
         </View>
+        <TouchableOpacity
+          style={[styles.addButton, { backgroundColor: theme.primary }]}
+          onPress={() => navigation.navigate('ChauffeurForm')}
+        >
+          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
+        </TouchableOpacity>
       </View>
 
       {isLoading ? (
@@ -125,9 +149,10 @@ const ChauffeurListScreen = () => {
       ) : (
         <FlatList
           data={chauffeurs}
-          keyExtractor={(item) => item.Idchauffeur.toString()}
+          keyExtractor={(item) => item.id.toString()}
           renderItem={({ item }) => (
-            <ChauffeurItem chauffeur={item} onPress={() => navigation.navigate('ChauffeurDetail', { chauffeurId: item.Idchauffeur })} />
+            <ChauffeurItem chauffeur={item} onPress={() =>{ 
+              navigation.navigate('ChauffeurDetail', { chauffeurId: item.id });} }/>
           )}
           contentContainerStyle={styles.list}
           refreshControl={
@@ -164,6 +189,15 @@ const styles = StyleSheet.create({
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
   loader: { flex: 1, justifyContent: 'center' },
+  addButton: {
+  marginLeft: 12,
+  width: 32,
+  height: 32,
+  borderRadius: 16,
+  justifyContent: 'center',
+  alignItems: 'center',
+},
+
 });
 
 export default ChauffeurListScreen;

@@ -1,4 +1,3 @@
-// src/screens/chauffeurs/ChauffeurDetailScreen.tsx
 import React, { useState } from 'react';
 import {
   View,
@@ -15,12 +14,8 @@ import { useThemeColors } from '../../stores/themeStore';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { ChauffeurDetail, StatutChauffeurEnum } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import {CourseStackParamList} from '../../navigation/AppNavigator'; 
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-
 
 const StatusBadge = ({ status }: { status: StatutChauffeurEnum }) => {
   const theme = useThemeColors();
@@ -55,14 +50,14 @@ const KpiCard = ({ icon, value, label, color }: { icon: IconName; value: string;
 const ChauffeurDetailScreen = () => {
   const theme = useThemeColors();
   const route = useRoute();
-  const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
+  const navigation = useNavigation();
   const queryClient = useQueryClient();
   const { chauffeurId } = route.params as { chauffeurId: number };
 
   const [activeTab, setActiveTab] = useState<'profil' | 'courses' | 'salaires'>('profil');
   const [statusModalVisible, setStatusModalVisible] = useState(false);
 
-  const { data: chauffeur, isLoading } = useQuery({
+  const { data: chauffeurData, isLoading, error } = useQuery({
     queryKey: ['chauffeur', chauffeurId],
     queryFn: () => chauffeursApi.getById(chauffeurId),
   });
@@ -101,11 +96,62 @@ const ChauffeurDetailScreen = () => {
     );
   }
 
-  if (!chauffeur) {
+  if (error) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
-        <MaterialCommunityIcons name="account-off" size={64} color={theme.textMuted} />
-        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Chauffeur non trouvé</Text>
+      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
+        <MaterialCommunityIcons name="alert-circle" size={64} color={theme.error} />
+        <Text style={[styles.emptyText, { color: theme.error, marginTop: 16 }]}>
+          Erreur de chargement
+        </Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+          {error.message}
+        </Text>
+      </View>
+    );
+  }
+
+  // Le backend renvoie soit:
+  // 1. Un objet avec user + chauffeur (profil complété)
+  // 2. Un objet avec user seul (profil non complété)
+  const user = chauffeurData
+  const profil = chauffeurData?.chauffeur;
+  const profilComplete = !!profil;
+
+  // Écran profil incomplet
+  if (!profilComplete) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <ScrollView contentContainerStyle={{ padding: 20, alignItems: 'center' }}>
+          <View style={[styles.incompleteCard, { backgroundColor: theme.surface }]}>
+            <MaterialCommunityIcons name="account-alert" size={64} color={theme.warning} />
+            
+            <Text style={[styles.incompleteTitle, { color: theme.text }]}>
+              Profil incomplet
+            </Text>
+            
+            <Text style={[styles.incompleteDesc, { color: theme.textSecondary }]}>
+              Ce chauffeur possède un compte utilisateur mais n'a pas encore complété son profil professionnel.
+            </Text>
+
+            <View style={[styles.userInfoBox, { backgroundColor: theme.surfaceVariant }]}>
+              <InfoRow icon="account" label="Nom" value={user?.name || 'N/A'} />
+              <InfoRow icon="email" label="Email" value={user?.email || 'N/A'} />
+              <InfoRow icon="phone" label="Téléphone" value={user?.telephone || 'N/A'} />
+              <InfoRow icon="shield-account" label="Rôle" value={user?.role_enum || 'N/A'} />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.completeButton, { backgroundColor: theme.primary }]}
+              onPress={() =>{
+                console.log('Compléter profil', user?.id)
+                //navigation.navigate('ChauffeurForm', {userId: user?.id
+              }}
+            >
+              <MaterialCommunityIcons name="account-edit" size={20} color="#fff" />
+              <Text style={styles.completeButtonText}>Compléter le profil</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </View>
     );
   }
@@ -117,52 +163,59 @@ const ChauffeurDetailScreen = () => {
         <View style={[styles.headerCard, { backgroundColor: theme.surface }]}>
           <View style={styles.headerTop}>
             <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-              <Text style={styles.avatarText}>{chauffeur.nomChauffeur.charAt(0).toUpperCase()}</Text>
+              <Text style={styles.avatarText}>
+                {user?.name?.charAt(0).toUpperCase() || '?'}
+              </Text>
             </View>
             <View style={styles.headerInfo}>
-              <Text style={[styles.chauffeurName, { color: theme.text }]}>{chauffeur.nomChauffeur}</Text>
+              <Text style={[styles.chauffeurName, { color: theme.text }]}>
+                {user?.name || 'Nom inconnu'}
+              </Text>
               <Text style={[styles.chauffeurPhone, { color: theme.textSecondary }]}>
-                <MaterialCommunityIcons name="phone" size={12} /> {chauffeur.telephone || 'N/A'}
+                <MaterialCommunityIcons name="phone" size={12} /> {user?.telephone || 'N/A'}
+              </Text>
+              <Text style={[styles.chauffeurEmail, { color: theme.textMuted }]}>
+                <MaterialCommunityIcons name="email" size={12} /> {user?.email || 'N/A'}
               </Text>
               <Text style={[styles.chauffeurAddress, { color: theme.textMuted }]}>
-                <MaterialCommunityIcons name="map-marker" size={12} /> {chauffeur.adresse || 'N/A'}
+                <MaterialCommunityIcons name="map-marker" size={12} /> {profil?.adresse || 'N/A'}
               </Text>
             </View>
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
               onPress={() => setStatusModalVisible(true)}
             >
-              <StatusBadge status={chauffeur.statut_Enum} />
+              <StatusBadge status={profil.statut_Enum} />
             </TouchableOpacity>
           </View>
 
           {/* KPI Grid */}
           <View style={styles.kpiGrid}>
-            <KpiCard icon="routes" value={String(chauffeur.NbreCourse || 0)} label="Courses" color={theme.primary} />
-            <KpiCard icon="star" value={String(chauffeur.NoteMoyenne || 'N/A')} label="Note" color={theme.warning} />
-            <KpiCard icon="cash" value={`${(chauffeur.revenu || 0).toLocaleString()} FCFA`} label="Revenus" color={theme.success} />
-            <KpiCard icon="percent" value={`${chauffeur.commission || 0}%`} label="Commission" color={theme.info} />
+            <KpiCard icon="routes" value={String(profil.NbreCourse || 0)} label="Courses" color={theme.primary} />
+            <KpiCard icon="star" value={String(profil.NoteMoyenne || 'N/A')} label="Note" color={theme.warning} />
+            <KpiCard icon="cash" value={`${(profil.revenu || 0).toLocaleString()} FCFA`} label="Revenus" color={theme.success} />
+            <KpiCard icon="percent" value={`${profil.commission || 0}%`} label="Commission" color={theme.info} />
           </View>
         </View>
 
-        {/* Agence Info */}
-        {chauffeur.agence && (
+        {/* Agence Info
+        {profil?.agence && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               <MaterialCommunityIcons name="office-building" size={16} color={theme.primary} /> Agence
             </Text>
-            <View style={styles.agenceCard}>
+            <View style={[styles.agenceCard, { backgroundColor: theme.surfaceVariant }]}>
               <View style={[styles.agenceIcon, { backgroundColor: theme.primary + '20' }]}>
                 <MaterialCommunityIcons name="office-building" size={20} color={theme.primary} />
               </View>
               <View style={styles.agenceInfo}>
-                <Text style={[styles.agenceName, { color: theme.text }]}>{chauffeur.agence.nom}</Text>
-                <Text style={[styles.agenceEmail, { color: theme.textSecondary }]}>{chauffeur.agence.email}</Text>
+                <Text style={[styles.agenceName, { color: theme.text }]}>{profil.agence.nom}</Text>
+                <Text style={[styles.agenceEmail, { color: theme.textSecondary }]}>{profil.agence.email}</Text>
               </View>
             </View>
           </View>
         )}
-
+         */}
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
           {(['profil', 'courses', 'salaires'] as const).map((tab) => (
@@ -182,18 +235,18 @@ const ChauffeurDetailScreen = () => {
         {activeTab === 'profil' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Informations professionnelles</Text>
-            <InfoRow icon="card-account-details" label="Numéro permis" value={chauffeur.numeroPermis || 'N/A'} />
-            <InfoRow icon="calendar-check" label="Date validité permis" value={chauffeur.DateValidite ? new Date(chauffeur.DateValidite).toLocaleDateString('fr-FR') : 'N/A'} />
-            <InfoRow icon="calendar" label="Date d'embauche" value={chauffeur.DateEmbauche ? new Date(chauffeur.DateEmbauche).toLocaleDateString('fr-FR') : 'N/A'} />
-            <InfoRow icon="cash" label="Salaire base" value={chauffeur.salaireBase ? `${chauffeur.salaireBase.toLocaleString()} FCFA` : 'N/A'} />
-            <InfoRow icon="percent" label="Commission" value={`${chauffeur.commission || 0}%`} />
+            <InfoRow icon="card-account-details" label="Numéro permis" value={profil.numeroPermis || 'N/A'} />
+            <InfoRow icon="calendar-check" label="Date validité permis" value={profil.DateValidite ? new Date(profil.DateValidite).toLocaleDateString('fr-FR') : 'N/A'} />
+            <InfoRow icon="calendar" label="Date d'embauche" value={profil.DateEmbauche ? new Date(profil.DateEmbauche).toLocaleDateString('fr-FR') : 'N/A'} />
+            <InfoRow icon="cash" label="Salaire base" value={profil.salaireBase ? `${profil.salaireBase.toLocaleString()} FCFA` : 'N/A'} />
+            <InfoRow icon="percent" label="Commission" value={`${profil.commission || 0}%`} />
 
             <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 20 }]}>Documents</Text>
             <TouchableOpacity style={[styles.docButton, { backgroundColor: theme.primary + '15' }]}>
               <MaterialCommunityIcons name="file-document" size={20} color={theme.primary} />
               <Text style={[styles.docText, { color: theme.primary }]}>Voir le permis de conduire</Text>
             </TouchableOpacity>
-            {chauffeur.photo && (
+            {profil.Url_Permis && (
               <TouchableOpacity style={[styles.docButton, { backgroundColor: theme.info + '15' }]}>
                 <MaterialCommunityIcons name="camera" size={20} color={theme.info} />
                 <Text style={[styles.docText, { color: theme.info }]}>Voir la photo</Text>
@@ -210,7 +263,15 @@ const ChauffeurDetailScreen = () => {
                 <TouchableOpacity
                   key={course.Idcource}
                   style={[styles.courseItem, { borderBottomColor: theme.border }]}
-                  onPress={() => navigation.navigate('CourseDetail', { courseId: course.Idcource })}
+                  onPress={() => {
+              
+                    // Navigation vers CourseDetail si dans le même stack, sinon alert
+                   // try {
+                   //   navigation.navigate('CourseDetail', { courseId: course.Idcource });
+                   // } catch {
+                      // Si pas dans le même stack, afficher un résumé
+                  //  }
+                  }}
                 >
                   <View style={styles.courseHeader}>
                     <View style={[styles.courseIcon, { backgroundColor: theme.primary + '20' }]}>
@@ -223,11 +284,14 @@ const ChauffeurDetailScreen = () => {
                       </Text>
                     </View>
                     <Text style={[styles.coursePrice, { color: theme.success }]}>
-                      {course.PrixReel?.toLocaleString() || 'N/A'} FCFA
+                      {course.PrixReel?.toLocaleString() || 'N/A'} FC
                     </Text>
                   </View>
                   <View style={styles.courseStatus}>
-                    <View style={[styles.statusDot, { backgroundColor: course.statut_enum === 'termine' ? theme.success : course.statut_enum === 'en_cours' ? theme.info : theme.warning }]} />
+                    <View style={[styles.statusDot, { backgroundColor: 
+                      course.statut_enum === 'termine' ? theme.success : 
+                      course.statut_enum === 'en_cours' ? theme.info : theme.warning 
+                    }]} />
                     <Text style={[styles.courseStatusText, { color: theme.textSecondary }]}>{course.statut_enum}</Text>
                   </View>
                 </TouchableOpacity>
@@ -257,24 +321,24 @@ const ChauffeurDetailScreen = () => {
                       </Text>
                     </View>
                     <Text style={[styles.salaireTotal, { color: theme.text }]}>
-                      {salaire.Montant_total.toLocaleString()} FCFA
+                      {salaire.Montant_total?.toLocaleString() || '0'} FCFA
                     </Text>
                   </View>
                   <View style={styles.salaireDetails}>
                     <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="cash" size={12} /> Base: {salaire.Montant_base.toLocaleString()} FCFA
+                      <MaterialCommunityIcons name="cash" size={12} /> Base: {salaire.Montant_base?.toLocaleString() || '0'} FCFA
                     </Text>
                     <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="plus-circle" size={12} /> Commission: {salaire.Commission.toLocaleString()} FCFA
+                      <MaterialCommunityIcons name="plus-circle" size={12} /> Commission: {salaire.Commission?.toLocaleString() || '0'} FCFA
                     </Text>
                     <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="gift" size={12} /> Primes: {salaire.Primes.toLocaleString()} FCFA
+                      <MaterialCommunityIcons name="gift" size={12} /> Primes: {salaire.Primes?.toLocaleString() || '0'} FCFA
                     </Text>
                     <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="minus-circle" size={12} /> Déduction: {salaire.Deduction.toLocaleString()} FCFA
+                      <MaterialCommunityIcons name="minus-circle" size={12} /> Déduction: {salaire.Deduction?.toLocaleString() || '0'} FCFA
                     </Text>
                     <Text style={[styles.salaireDetail, { color: theme.textMuted }]}>
-                      <MaterialCommunityIcons name="routes" size={12} /> {salaire.nbre_courses} courses • Revenu: {salaire.revenu_course.toLocaleString()} FCFA
+                      <MaterialCommunityIcons name="routes" size={12} /> {salaire.nbre_courses || 0} courses • Revenu: {salaire.revenu_course?.toLocaleString() || '0'} FCFA
                     </Text>
                     {salaire.Date_paiement && (
                       <Text style={[styles.salaireDetail, { color: theme.textMuted }]}>
@@ -309,7 +373,7 @@ const ChauffeurDetailScreen = () => {
                 disabled={statusMutation.isPending}
               >
                 <StatusBadge status={status} />
-                {chauffeur.statut_Enum === status && <MaterialCommunityIcons name="check" size={20} color={theme.primary} />}
+                {profil?.statut_Enum === status && <MaterialCommunityIcons name="check" size={20} color={theme.primary} />}
               </TouchableOpacity>
             ))}
             <TouchableOpacity
@@ -340,14 +404,15 @@ const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value:
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { padding: 16 },
-  headerCard: { padding: 20, borderRadius: 16, marginBottom: 16, elevation: 2 },
+  scrollView: { flex: 1 },
+  headerCard: { padding: 20, borderRadius: 16, margin: 16, marginBottom: 16, elevation: 2 },
   headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   avatar: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   avatarText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
   headerInfo: { flex: 1 },
   chauffeurName: { fontSize: 20, fontWeight: 'bold', marginBottom: 4 },
   chauffeurPhone: { fontSize: 13, marginBottom: 2 },
+  chauffeurEmail: { fontSize: 12, marginBottom: 2 },
   chauffeurAddress: { fontSize: 12 },
   statusButton: { padding: 8, borderRadius: 8 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
@@ -358,14 +423,14 @@ const styles = StyleSheet.create({
   kpiIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
   kpiValue: { fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
   kpiLabel: { fontSize: 11 },
-  section: { padding: 16, borderRadius: 16, marginBottom: 16, elevation: 1 },
+  section: { padding: 16, borderRadius: 16, margin: 16, marginBottom: 16, elevation: 1 },
   sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
-  agenceCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  agenceCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
   agenceIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   agenceInfo: { flex: 1 },
   agenceName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
   agenceEmail: { fontSize: 12 },
-  tabBar: { flexDirection: 'row', marginBottom: 16, borderRadius: 12, overflow: 'hidden' },
+  tabBar: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 16, borderRadius: 12, overflow: 'hidden' },
   tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
   tabText: { fontSize: 14, fontWeight: '500' },
   infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1 },
@@ -394,6 +459,32 @@ const styles = StyleSheet.create({
   salaireDetail: { fontSize: 12, marginBottom: 2 },
   emptyTabText: { textAlign: 'center', padding: 30, fontStyle: 'italic' },
   emptyText: { fontSize: 16, marginTop: 16 },
+  // Styles profil incomplet
+  incompleteCard: { 
+    width: '100%', 
+    padding: 24, 
+    borderRadius: 20, 
+    alignItems: 'center', 
+    elevation: 2 
+  },
+  incompleteTitle: { fontSize: 22, fontWeight: 'bold', marginTop: 16 },
+  incompleteDesc: { fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 20 },
+  userInfoBox: { 
+    width: '100%', 
+    padding: 16, 
+    borderRadius: 12, 
+    marginTop: 20, 
+    marginBottom: 20 
+  },
+  completeButton: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    paddingHorizontal: 24, 
+    paddingVertical: 14, 
+    borderRadius: 12, 
+    elevation: 2 
+  },
+  completeButtonText: { color: '#fff', fontSize: 16, fontWeight: '600', marginLeft: 10 },
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   modalTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 16 },

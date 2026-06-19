@@ -14,6 +14,7 @@ import VehiculeDetailScreen from '../screens/vehicules/VehiculeDetailScreen';
 import VehiculeFormScreen from '../screens/vehicules/VehiculeFormScreen';
 import CourseListScreen from '../screens/courses/CourseListScreen';
 import ChauffeurListScreen from '../screens/chauffeurs/ChauffeurListScreen';
+import ChauffeurFormScreen from '../screens/chauffeurs/ChauffeurFormScreen';
 import NotificationScreen from '../screens/notifications/NotificationScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import CourseDetailScreen from '../screens/courses/CourseDetailScreen';
@@ -21,7 +22,7 @@ import ChauffeurDetailScreen from '../screens/chauffeurs/ChauffeurDetailScreen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MoreMenuScreen from '../screens/navig/MoreMenuScreen';
 import AgenceFormScreen from '../screens/agences/AgenceFormScreen';
-import { Agence, Vehicule } from '../types/models';
+import { Agence, Vehicule, Chauffeur, Course} from '../types/models';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -69,6 +70,7 @@ export type CourseStackParamList = {
 export type ChauffeurStackParamList = {
   ChauffeurList: undefined;
   ChauffeurDetail: { chauffeurId: number };
+  ChauffeurForm: { chauffeur?: Chauffeur } | undefined;
 };
 
 
@@ -81,8 +83,9 @@ const AgenceStack = createNativeStackNavigator<AgenceStackParamList>();
 const VehiculeStack = createNativeStackNavigator<VehiculeStackParamList>();
 const CourseStack = createNativeStackNavigator<CourseStackParamList>();
 const ChauffeurStack = createNativeStackNavigator<ChauffeurStackParamList>();
-const ProfileStack = createNativeStackNavigator();
-const NotificationStack = createNativeStackNavigator();
+const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined }>();
+const NotificationStack = createNativeStackNavigator<{ NotificationsNavigator: undefined }>();
+
 
 // Stack pour l'authentification
 const AuthNavigator = () => (
@@ -171,7 +174,8 @@ const ChauffeurNavigator = () => {
       }}
     >
       <ChauffeurStack.Screen name="ChauffeurList" component={ChauffeurListScreen} options={{ headerShown: false }} />
-      <ChauffeurStack.Screen name="ChauffeurDetail" component={ChauffeurDetailScreen} options={{ title: 'Détail chauffeur' }} />
+      <ChauffeurStack.Screen name="ChauffeurDetail" component={ChauffeurDetailScreen} options={{ headerShown: false }} />
+      <ChauffeurStack.Screen name="ChauffeurForm" component={ChauffeurFormScreen} options={{title: 'Nouveau chauffeur',headerShown: false}} />
     </ChauffeurStack.Navigator>
   );
 };

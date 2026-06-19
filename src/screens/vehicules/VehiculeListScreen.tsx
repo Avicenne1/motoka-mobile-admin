@@ -172,7 +172,7 @@ const VehiculeListScreen = () => {
       </View>
 
       {/* Filters */}
-      <ScrollView 
+      <ScrollView  
         horizontal 
         showsHorizontalScrollIndicator={false} 
         style={styles.filterContainer}

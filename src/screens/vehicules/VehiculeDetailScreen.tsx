@@ -7,9 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
-  Modal,
-  TextInput,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRoute, useNavigation } from '@react-navigation/native';
@@ -50,7 +47,6 @@ const VehiculeDetailScreen = () => {
   //const { vehiculeId } = route.params as { vehiculeId: number };
 
   const [activeTab, setActiveTab] = useState<'info' | 'maintenance' | 'alertes'>('info');
-  const [statusModalVisible, setStatusModalVisible] = useState(false);
 
   const { data: vehicule, isLoading } = useQuery({
     queryKey: ['vehicule', vehiculeId],
@@ -75,7 +71,6 @@ const VehiculeDetailScreen = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicule', vehiculeId] });
       queryClient.invalidateQueries({ queryKey: ['vehicules'] });
-      setStatusModalVisible(false);
     },
   });
 
@@ -455,38 +450,6 @@ const VehiculeDetailScreen = () => {
         )}
       </ScrollView>
 
-      {/* Status Modal */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={statusModalVisible}
-        onRequestClose={() => setStatusModalVisible(false)}
-      >
-        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.modalTitle, { color: theme.text }]}>Changer le statut</Text>
-            {(['disponible', 'en_mission', 'maintenance', 'hors_service'] as StatutVehiculeEnum[]).map((status) => (
-              <TouchableOpacity
-                key={status}
-                style={[styles.statusOption, { borderBottomColor: theme.border }]}
-                onPress={() => handleStatusChange(status)}
-                disabled={statusMutation.isPending}
-              >
-                <StatusBadge status={status} />
-                {vehicule.statut === status && (
-                  <MaterialCommunityIcons name="check" size={20} color={theme.primary} />
-                )}
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={[styles.cancelButton, { backgroundColor: theme.surfaceVariant }]}
-              onPress={() => setStatusModalVisible(false)}
-            >
-              <Text style={[styles.cancelText, { color: theme.text }]}>Annuler</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
@@ -566,9 +529,6 @@ const styles = StyleSheet.create({
   alerteDate: { fontSize: 12, marginTop: 2 },
   emptyTabText: { textAlign: 'center', padding: 30, fontStyle: 'italic' },
   emptyText: { fontSize: 16, marginTop: 16 },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
   statusOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1 },
   cancelButton: { marginTop: 16, padding: 14, borderRadius: 10, alignItems: 'center' },
   cancelText: { fontSize: 16, fontWeight: '600' },

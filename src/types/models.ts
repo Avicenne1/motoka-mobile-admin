@@ -127,6 +127,19 @@ export interface Chauffeur {
   updated_at: string;
 }
 
+export interface ChauffeurUser {
+  id: number;
+  name: string;
+  prenom?: string;
+  email: string;
+  telephone?: string;
+  role_enum: string;
+  Idagence?: number;
+
+  chauffeur?: Chauffeur | null;
+}
+
+
 export interface Course {
   Idcource: number;
   nomCourse: string;
