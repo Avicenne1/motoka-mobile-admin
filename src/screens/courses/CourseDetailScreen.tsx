@@ -15,7 +15,7 @@ import { useThemeColors } from '../../stores/themeStore';
 import { coursesApi } from '../../api/courses';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { vehiculesApi } from '../../api/vehicules';
-import { CourseDetail, StatutCourseEnum, Chauffeur, Vehicule } from '../../types/models';
+import { CourseDetail, StatutCourseEnum, Chauffeur, Vehicule, VehiculeRead, ChauffeurUser } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
@@ -361,26 +361,31 @@ const CourseDetailScreen = () => {
             </View>
 
             {assignType === 'chauffeur' && chauffeursDisponibles?.data ? (
-              chauffeursDisponibles.data.map((chauffeur: Chauffeur) => (
-                <TouchableOpacity
-                  key={chauffeur.Idchauffeur}
-                  style={[styles.assignOption, { borderBottomColor: theme.border }]}
-                  onPress={() => assignChauffeurMutation.mutate({ courseId, chauffeurId: chauffeur.Idchauffeur })}
-                  disabled={assignChauffeurMutation.isPending}
-                >
-                  <View style={[styles.assignOptionAvatar, { backgroundColor: theme.primary }]}>
-                    <Text style={styles.assignOptionAvatarText}>{chauffeur.nomChauffeur.charAt(0)}</Text>
-                  </View>
-                  <View style={styles.assignOptionInfo}>
-                    <Text style={[styles.assignOptionName, { color: theme.text }]}>{chauffeur.nomChauffeur}</Text>
-                    <Text style={[styles.assignOptionMeta, { color: theme.textSecondary }]}>
-                      {chauffeur.telephone} • {chauffeur.statut_Enum}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))
+              chauffeursDisponibles.data.map((user: ChauffeurUser) => {
+                const chauffeur = user.chauffeur;
+                if (!chauffeur) return null; // si pas de chauffeur lié
+
+                return (
+                  <TouchableOpacity
+                    key={chauffeur.Idchauffeur}
+                    style={[styles.assignOption, { borderBottomColor: theme.border }]}
+                    onPress={() => assignChauffeurMutation.mutate({ courseId, chauffeurId: chauffeur.Idchauffeur })}
+                    disabled={assignChauffeurMutation.isPending}
+                  >
+                    <View style={[styles.assignOptionAvatar, { backgroundColor: theme.primary }]}>
+                      <Text style={styles.assignOptionAvatarText}>{chauffeur.nomChauffeur.charAt(0)}</Text>
+                    </View>
+                    <View style={styles.assignOptionInfo}>
+                      <Text style={[styles.assignOptionName, { color: theme.text }]}>{chauffeur.nomChauffeur}</Text>
+                      <Text style={[styles.assignOptionMeta, { color: theme.textSecondary }]}>
+                        {chauffeur.telephone} • {chauffeur.statut_Enum}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
             ) : assignType === 'vehicule' && vehiculesDisponibles ? (
-              vehiculesDisponibles.map((vehicule: Vehicule) => (
+              vehiculesDisponibles.map((vehicule: VehiculeRead) => (
                 <TouchableOpacity
                   key={vehicule.Idvehicule}
                   style={[styles.assignOption, { borderBottomColor: theme.border }]}

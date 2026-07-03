@@ -6,16 +6,29 @@ import { CourseDetail, StatutCourseEnum } from '../types/models';
 
 export interface CreateCourseRequest {
   nomCourse: string;
-  client_id?: number;
-  departureTime?: string;
-  passengers?: number;
-  Idagence?: number;
+  AdresseDepart: string;
+  AdresseArrive: string;
+  PrixEstime: number;
+
+  Idclient: number;
+  Idchauffeur: number;
+
+  Idagence?: number;       
   Idsuccursale?: number;
   Idvehicule?: number;
-  Idchauffeur?: number;
+
+  departureTime?: string;
+  passengers?: number;
+  load?: string;
+
+  LatitudeDepart?: number;
+  LongitudeDepart?: number;
+  LatitudeArrivee?: number;
+  LongitudeArrive?: number;
+  Distance_Km?: number;
   PrixReel?: number;
-  frais_fret?: number;
-  montant_chauffeur?: number;
+
+  statut_enum?: StatutCourseEnum;
 }
 
 export const coursesApi = {

@@ -105,6 +105,28 @@ export interface Vehicule {
   proprietaire_type: string;
 }
 
+// Utilisée pour lire les véhicules depuis l’API
+export interface VehiculeRead {
+  Idvehicule: number; // clé primaire réelle
+  immatriculation: string;
+  TypeVehicule: TypeVehiculeEnum;
+  marque?: string | null;
+  modele?: string | null;
+  couleur?: string | null;
+  annee?: string | null;
+  Capacite: number;
+  statut_enum: StatutVehiculeEnum;
+  Date_Expir_Assurance: string;
+  visiteTech: string;
+  kilometrage?: number | null;
+  Idagence?: number;
+  created_at: string;
+  updated_at: string;
+  Idchauffeur?: number | null;
+  proprietaire_type?: string | null;
+}
+
+
 export interface Chauffeur {
   Idchauffeur: number;
   nomChauffeur: string;
@@ -139,22 +161,39 @@ export interface ChauffeurUser {
   chauffeur?: Chauffeur | null;
 }
 
-
 export interface Course {
-  Idcource: number;
+  Idcource: number;              
   nomCourse: string;
-  AdresseDepart?: string;
-  LatitudeDepart?: number;
-  LongitudeDepart?: number;
-  AdresseArrive?: string;
-  LatitudeArrivee?: number;
-  LongitudeArrive?: number;
-  Distance_Km?: number;
-  PrixEstime?: number;
-  PrixReel?: number;
+
+  AdresseDepart: string;
+  LatitudeDepart?: number | null;
+  LongitudeDepart?: number | null;
+
+  AdresseArrive: string;
+  LatitudeArrivee?: number | null;
+  LongitudeArrive?: number | null;
+
+  Distance_Km?: number | null;
+  PrixEstime: number;
+  PrixReel?: number | null;
+
   statut_enum: StatutCourseEnum;
-  Idclient?: number;
-  Idchauffeur?: number;
+
+  Idclient: number;
+  Idchauffeur: number;
+  Idvehicule?: number | null;
+  Idagence?: number | null;
+  Idsuccursale?: number | null;
+
+  departureTime?: string | null;
+  passengers?: number | null;
+  load?: string | null;
+
+  frais_fret?: number | null;
+  montant_agence?: number | null;
+  montant_chauffeur?: number | null;
+  paye_a?: 'agence' | 'chauffeur';
+
   created_at: string;
   updated_at: string;
 }
@@ -305,13 +344,6 @@ export interface TransactionFinance {
   Date_Paiement: string;
 }
 
-export interface CourseDetail extends Course {
-  client?: Client;
-  chauffeur?: Chauffeur;
-  vehicule?: Vehicule;
-  colis?: Colis[];
-  transactions?: TransactionFinance[];
-}
 
 export interface Client {
   Idclient: number;
@@ -333,14 +365,6 @@ export interface Colis {
   statut_enum: 'enregistre' | 'en_transit' | 'livre' | 'recupere';
   Poids?: number;
   Description?: string;
-}
-
-export interface TransactionFinance {
-  IdTransactionFinance: number;
-  montant: number;
-  mode_paiement_Enum: ModePaiementEnum;
-  Type_Transaction_Enum: TypeTransactionEnum;
-  Date_Paiement: string;
 }
 
 export interface ChauffeurDetail extends Chauffeur {
@@ -387,4 +411,5 @@ export interface Succursale {
   created_at: string;
   updated_at: string;
 }
+
 

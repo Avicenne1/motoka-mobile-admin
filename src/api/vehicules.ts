@@ -1,6 +1,6 @@
 // src/api/vehicules.ts
 import { apiClient, handleApiError } from './client';
-import { Vehicule, PaginatedResponse, TypeVehiculeEnum, VehiculeDetail, Maintenance, AlerteMaintenance, StatutVehiculeEnum} from '../types/models';
+import { Vehicule, PaginatedResponse, TypeVehiculeEnum, VehiculeDetail, Maintenance, AlerteMaintenance, StatutVehiculeEnum, VehiculeRead} from '../types/models';
 import { AxiosError } from 'axios';
 
 export interface CreateVehiculeRequest {
@@ -34,14 +34,17 @@ export const vehiculesApi = {
     }
   },
 
-  getDisponibles: async (): Promise<Vehicule[]> => {
+  getDisponibles: async (): Promise<VehiculeRead[]> => {
     try {
-      const response = await apiClient.get<{ data: Vehicule[] }>('/vehicules/disponibles');
-      return response.data.data;
+        const response = await apiClient.get('/vehicules/disponibles');
+
+        console.log("Réponse complète :", JSON.stringify(response.data, null, 2));
+
+        return response.data.data;
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+        throw new Error(handleApiError(error as AxiosError));
     }
-  },
+},
 
   create: async (data: CreateVehiculeRequest): Promise<Vehicule> => {
     try {

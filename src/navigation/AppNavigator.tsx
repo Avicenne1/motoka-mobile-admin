@@ -23,6 +23,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MoreMenuScreen from '../screens/navig/MoreMenuScreen';
 import AgenceFormScreen from '../screens/agences/AgenceFormScreen';
 import { Agence, Vehicule, Chauffeur, Course} from '../types/models';
+import CourseFormScreen from '../screens/courses/CourseFormScreen';
+
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -65,6 +67,7 @@ export type VehiculeStackParamList = {
 export type CourseStackParamList = {
   CourseList: undefined;
   CourseDetail: { courseId: number };
+  CourseForm:{course?:Course} | undefined;
 };
 
 export type ChauffeurStackParamList = {
@@ -159,6 +162,7 @@ const CourseNavigator = () => {
     >
       <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ headerShown: false }} />
       <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: false,  }} />
+      <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', headerShown: false }} />
     </CourseStack.Navigator>
   );
 };

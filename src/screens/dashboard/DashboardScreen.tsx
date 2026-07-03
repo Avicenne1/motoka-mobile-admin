@@ -10,10 +10,15 @@ import {
 } from 'react-native';
 import { useThemeColors } from '../../stores/themeStore';
 import { useAuthStore } from '../../stores/authStore';
-//import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { vehiculesApi } from '../../api/vehicules';
+import { chauffeursApi } from '../../api/chauffeurs';
+import { coursesApi } from '../../api/courses';
+import { useQuery } from '@tanstack/react-query';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+
+
     
 const StatCard = ({ 
   title, 
@@ -64,6 +69,21 @@ const DashboardScreen = () => {
   const theme = useThemeColors();
   const { user } = useAuthStore();
   const [refreshing, setRefreshing] = React.useState(false);
+  const { data: vehiculesDisponibles } = useQuery({
+  queryKey: ['vehicules-dispo'],
+  queryFn: () => vehiculesApi.getAll(1),
+});
+
+const { data: chauffeursDisponibles } = useQuery({
+  queryKey: ['chauffeurs-dispo'],
+  queryFn: () => chauffeursApi.getAll(1), // retourne ChauffeurUser[]
+});
+
+const { data: courses } = useQuery({
+  queryKey: ['courses'],
+  queryFn: () => coursesApi.getAll(1),
+});
+
 
   // TODO: Remplacer par des vraies données API
   const stats = {
@@ -71,7 +91,7 @@ const DashboardScreen = () => {
     vehicules: '48',
     courses: '156',
     chauffeurs: '24',
-    revenus: '2.4M FCFA',
+    revenus: '2400 FC',
     alertes: '3',
   };
 

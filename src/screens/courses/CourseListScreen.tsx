@@ -1,5 +1,3 @@
-
-
 // src/screens/courses/CourseListScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -89,8 +87,20 @@ const CourseListScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
   const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newCourse, setNewCourse] = useState({
+  const [newCourse, setNewCourse] = useState<{
+    nomCourse: string;
+    client_id: string;
+    departureTime: string;
+    passengers: string;
+    Idagence: string;
+    Idvehicule: string;
+    Idchauffeur: string;
+    PrixReel: string;
+    AdresseDepart: string;
+    AdresseArrive: string;
+    PrixEstime: string;
+    statut_enum: StatutCourseEnum;   
+  }>({
     nomCourse: '',
     client_id: '',
     departureTime: '',
@@ -99,7 +109,12 @@ const CourseListScreen = () => {
     Idvehicule: '',
     Idchauffeur: '',
     PrixReel: '',
+    AdresseDepart:'',
+    AdresseArrive:'',
+    PrixEstime: '',
+    statut_enum: 'en_attente',       
   });
+
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ['courses', page, filterStatus],
@@ -110,7 +125,6 @@ const CourseListScreen = () => {
     mutationFn: coursesApi.create,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
-      setModalVisible(false);
       setNewCourse({
         nomCourse: '',
         client_id: '',
@@ -120,7 +134,12 @@ const CourseListScreen = () => {
         Idvehicule: '',
         Idchauffeur: '',
         PrixReel: '',
-      });
+        AdresseDepart: '',
+        AdresseArrive: '',
+        PrixEstime: '',
+        statut_enum: 'en_attente'
+      }
+      );
     },
   });
 
@@ -132,25 +151,30 @@ const CourseListScreen = () => {
     }
   };
 
-  const handleCreate = () => {
-    createMutation.mutate({
-      nomCourse: newCourse.nomCourse,
-      client_id: newCourse.client_id ? parseInt(newCourse.client_id) : undefined,
-      departureTime: newCourse.departureTime || undefined,
-      passengers: newCourse.passengers ? parseInt(newCourse.passengers) : undefined,
-      Idagence: newCourse.Idagence ? parseInt(newCourse.Idagence) : undefined,
-      Idvehicule: newCourse.Idvehicule ? parseInt(newCourse.Idvehicule) : undefined,
-      Idchauffeur: newCourse.Idchauffeur ? parseInt(newCourse.Idchauffeur) : undefined,
-      PrixReel: newCourse.PrixReel ? parseFloat(newCourse.PrixReel) : undefined,
-    });
-  };
+ const handleCreate = () => {
+  createMutation.mutate({
+    nomCourse: newCourse.nomCourse,
+    AdresseDepart: newCourse.AdresseDepart,   // ⚠️ obligatoire
+    AdresseArrive: newCourse.AdresseArrive,   // ⚠️ obligatoire
+    PrixEstime: newCourse.PrixEstime ? parseFloat(newCourse.PrixEstime) : 0,
+    Idclient: parseInt(newCourse.client_id),
+    departureTime: newCourse.departureTime || undefined,
+    passengers: newCourse.passengers ? parseInt(newCourse.passengers) : undefined,
+    Idagence: newCourse.Idagence ? parseInt(newCourse.Idagence) : undefined,
+    Idvehicule: newCourse.Idvehicule ? parseInt(newCourse.Idvehicule) : undefined,
+    Idchauffeur:parseInt(newCourse.Idchauffeur),
+    PrixReel: newCourse.PrixReel ? parseFloat(newCourse.PrixReel) : undefined,
+    statut_enum: newCourse.statut_enum, 
+  });
+};
 
-  const filterButtons = [
-    { label: 'Toutes', value: undefined },
-    { label: 'Attente', value: 'en_attente' },
-    { label: 'En cours', value: 'en_cours' },
-    { label: 'Terminées', value: 'termine' },
-  ];
+  const filterButtons: { label: string; value: StatutCourseEnum | undefined }[] = [
+  { label: 'Toutes', value: undefined },
+  { label: 'Attente', value: 'en_attente' },
+  { label: 'En cours', value: 'en_cours' },
+  { label: 'Terminées', value: 'termine' },
+  { label: 'Annulées', value: 'annulee' },
+];
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
@@ -167,7 +191,7 @@ const CourseListScreen = () => {
         <Text style={[styles.headerTitle, { color: theme.text }]}>Courses</Text>
         <TouchableOpacity 
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
-          onPress={() => setModalVisible(true)}
+          onPress={() => navigation.navigate('CourseForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
         </TouchableOpacity>
@@ -224,21 +248,13 @@ const CourseListScreen = () => {
         />
       )}
 
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
+      
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 Nouvelle course
               </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <MaterialCommunityIcons name="close" size={24} color={theme.textSecondary} />
-              </TouchableOpacity>
             </View>
 
             <ScrollView style={styles.modalBody}>
@@ -315,7 +331,6 @@ const CourseListScreen = () => {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
     </View>
   );
 };
