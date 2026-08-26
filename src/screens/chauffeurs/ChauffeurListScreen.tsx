@@ -8,11 +8,12 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { chauffeursApi } from '../../api/chauffeurs';
-import { Chauffeur, ChauffeurUser } from '../../types/models';
+import { Chauffeur, ChauffeurUser, StatutChauffeurEnum } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -103,11 +104,12 @@ const ChauffeurItem = ({
 const ChauffeurListScreen = () => {
   const theme = useThemeColors();
   const [page, setPage] = useState(1);
+  const [filterStatus, setFilterStatus] = useState<StatutChauffeurEnum | undefined>(undefined);
   const navigation = useNavigation<NativeStackNavigationProp<ChauffeurStackParamList>>(); 
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['chauffeurs', page],
-    queryFn: () => chauffeursApi.getAll(page),
+    queryKey: ['chauffeurs', page, filterStatus],
+    queryFn: () => chauffeursApi.getAll(page, filterStatus),
   });
 
   const chauffeurs = data?.data || [];
@@ -143,6 +145,43 @@ const ChauffeurListScreen = () => {
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
         </TouchableOpacity>
       </View>
+
+      <ScrollView 
+        horizontal 
+        showsHorizontalScrollIndicator={false} 
+        style={styles.filterContainer}
+        contentContainerStyle={styles.filterContent}
+      >
+        {[
+        { label: 'Tous', value: undefined as StatutChauffeurEnum | undefined },
+        { label: 'Disponibles', value: 'dispo' as StatutChauffeurEnum | undefined },
+        { label: 'En course', value: 'en_course' as StatutChauffeurEnum | undefined },
+        { label: 'En congé', value: 'conge' as StatutChauffeurEnum | undefined },
+        { label: 'Suspendus', value: 'suspendu' as StatutChauffeurEnum | undefined },
+      ].map((btn) => (
+          <TouchableOpacity
+            key={btn.label}
+            style={[
+              styles.filterButton,
+              { 
+                backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={() => {
+              setFilterStatus(btn.value);
+              setPage(1);
+            }}
+          >
+            <Text style={[
+              styles.filterText,
+              { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
+            ]}>
+              {btn.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       {isLoading ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
@@ -190,13 +229,17 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 16, marginTop: 16 },
   loader: { flex: 1, justifyContent: 'center' },
   addButton: {
-  marginLeft: 12,
-  width: 32,
-  height: 32,
-  borderRadius: 16,
-  justifyContent: 'center',
-  alignItems: 'center',
-},
+    marginLeft: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  filterContainer: { maxHeight: 50 },
+  filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  filterButton: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, marginRight: 8 },
+  filterText: { fontSize: 12, fontWeight: '500' },
 
 });
 

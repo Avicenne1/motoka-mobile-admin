@@ -13,10 +13,23 @@ import { useAuthStore } from '../../stores/authStore';
 import { vehiculesApi } from '../../api/vehicules';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { coursesApi } from '../../api/courses';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { MainTabParamList } from '../../navigation/AppNavigator';
+import { agencesApi } from '../../api/agences';
+import { transactionsApi } from '../../api/transactions';
+import { depensesApi } from '../../api/depenses';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Course, Agence, Vehicule, ChauffeurUser } from '../../types/models';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+type RecentActivityItem = {
+  id: number;
+  title: string;
+  time: string;
+  type: 'agence' | 'vehicule' | 'chauffeur' | 'course';
+};
 
 
     
@@ -51,10 +64,10 @@ const StatCard = ({
   );
 };
 
-const QuickAction = ({ icon, label, color }: { icon: IconName; label: string; color: string }) => {
+const QuickAction = ({ icon, label, color, onPress }: { icon: IconName; label: string; color: string; onPress?: () => void }) => {
   const theme = useThemeColors();
   return (
-    <TouchableOpacity style={[styles.quickAction, { backgroundColor: theme.surface }]}>
+    <TouchableOpacity style={[styles.quickAction, { backgroundColor: theme.surface }]} onPress={onPress}>
       <View style={[styles.quickActionIcon, { backgroundColor: color + '20' }]}>
         <MaterialCommunityIcons name={icon} size={20} color={color} />
       </View>
@@ -65,41 +78,151 @@ const QuickAction = ({ icon, label, color }: { icon: IconName; label: string; co
   );
 };
 
+type NavigationType = BottomTabNavigationProp<MainTabParamList>;
+
 const DashboardScreen = () => {
   const theme = useThemeColors();
   const { user } = useAuthStore();
+  const navigation = useNavigation<NavigationType>();
+  const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = React.useState(false);
-  const { data: vehiculesDisponibles } = useQuery({
-  queryKey: ['vehicules-dispo'],
-  queryFn: () => vehiculesApi.getAll(1),
-});
+  
 
-const { data: chauffeursDisponibles } = useQuery({
-  queryKey: ['chauffeurs-dispo'],
-  queryFn: () => chauffeursApi.getAll(1), // retourne ChauffeurUser[]
-});
+  const { data: agences } = useQuery({
+    queryKey: ['agences'],
+    queryFn: () => agencesApi.getAll(1),
+  });
 
-const { data: courses } = useQuery({
-  queryKey: ['courses'],
-  queryFn: () => coursesApi.getAll(1),
-});
+  const { data: vehicules } = useQuery({
+    queryKey: ['vehicules'],
+    queryFn: () => vehiculesApi.getAll(1),
+  });
 
+  const { data: chauffeurs } = useQuery({
+    queryKey: ['chauffeurs'],
+    queryFn: () => chauffeursApi.getAll(1),
+  });
 
-  // TODO: Remplacer par des vraies données API
+  const { data: courses } = useQuery({
+    queryKey: ['courses'],
+    queryFn: () => coursesApi.getAll(1),
+  });
+   
+  const { data: transactions } = useQuery({
+    queryKey: ['transactions'],
+    queryFn: () => transactionsApi.getAll(1),
+  });
+
+  const { data: depenses } = useQuery({
+    queryKey: ['depenses'],
+    queryFn: () => depensesApi.getAll(1),
+  });
+
+  const revenus = React.useMemo(() => {
+    if (!(transactions as any)?.data){
+      return '0 FC';
+    } 
+    const total = (transactions as any).data.reduce((sum: number, t: any) => sum + (t.montant || 0), 0);
+    return `${total.toLocaleString('fr-FR')} FC`;
+  }, [transactions]);
+   
+  const alertes = React.useMemo(() => {
+    let count = 0;
+    const vehiculesData = (vehicules as any)?.data;
+    const depensesData = (depenses as any)?.data;
+    if (vehiculesData) {
+      count += vehiculesData.filter((v: any) => v.statut === 'maintenance' || v.statut === 'hors_service').length;
+    }
+    if (depensesData) {
+      count += depensesData.length;
+    }
+    return count.toString();
+  }, [vehicules, depenses]);
   const stats = {
-    agences: '12',
-    vehicules: '48',
-    courses: '156',
-    chauffeurs: '24',
-    revenus: '2400 FC',
-    alertes: '3',
+    agences: (agences as any)?.total?.toString() ?? '0',
+    vehicules: (vehicules as any)?.meta?.total?.toString() ?? '0',
+    courses: (courses as any)?.data?.total?.toString() ?? '0',
+    chauffeurs: (chauffeurs as any)?.data?.total?.toString() ?? '0',
+    revenus: revenus,
+    alertes: alertes,
   };
+
+  const recentActivities = React.useMemo(() => {
+    const items: RecentActivityItem[] = [];
+
+    const agencesData = (agences as any)?.data;
+    if (agencesData) {
+      agencesData.forEach((item: any) => {
+        items.push({
+          id: item.Idagence ?? item.id,
+          title: `Nouvelle agence: ${item.nom}`,
+          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          type: 'agence',
+        });
+      });
+    }
+
+    const vehiculesData = (vehicules as any)?.data;
+    if (vehiculesData) {
+      vehiculesData.forEach((item: any) => {
+        items.push({
+          id: item.id,
+          title: `Nouveau véhicule: ${item.immatriculation}`,
+          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          type: 'vehicule',
+        });
+      });
+    }
+
+    const chauffeursData = (chauffeurs as any)?.data?.data;
+    if (chauffeursData) {
+      chauffeursData.forEach((item: any) => {
+        items.push({
+          id: item.id,
+          title: `Nouveau chauffeur: ${item.name}`,
+          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          type: 'chauffeur',
+        });
+      });
+    }
+
+    const coursesData = (courses as any)?.data?.data;
+    if (coursesData) {
+      coursesData.forEach((item: any) => {
+        items.push({
+          id: item.Idcource ?? item.id,
+          title: `Course: ${item.nomCourse || `#${item.Idcource ?? item.id}`}`,
+          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          type: 'course',
+        });
+      });
+    }
+
+    items.sort((a, b) => {
+      const dateDiff = new Date(b.time).getTime() - new Date(a.time).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return b.id - a.id;
+    });
+
+    return items.slice(0, 5);
+  }, [agences, vehicules, chauffeurs, courses]);
 
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
-    // TODO: Refetch data
-    setTimeout(() => setRefreshing(false), 2000);
-  }, []);
+    queryClient.invalidateQueries({ queryKey: ['agences'] });
+    queryClient.invalidateQueries({ queryKey: ['vehicules'] });
+    queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
+    queryClient.invalidateQueries({ queryKey: ['courses'] });
+    queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    queryClient.invalidateQueries({ queryKey: ['depenses'] });
+    setTimeout(() => setRefreshing(false), 1000);
+  }, [queryClient]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      onRefresh();
+    }, [onRefresh])
+  );
 
   return (
     <ScrollView
@@ -141,10 +264,10 @@ const { data: courses } = useQuery({
           Actions rapides
         </Text>
         <View style={styles.actionsRow}>
-          <QuickAction icon="plus" label="Nouvelle agence" color={theme.primary} />
-          <QuickAction icon="truck-plus" label="Ajouter véhicule" color={theme.success} />
-          <QuickAction icon="routes" label="Nouvelle course" color={theme.info} />
-          <QuickAction icon="account-plus" label="Ajouter chauffeur" color={theme.warning} />
+          <QuickAction icon="plus" label="Nouvelle agence" color={theme.primary} onPress={() => navigation.navigate('Agences')} />
+          <QuickAction icon="truck-plus" label="Ajouter véhicule" color={theme.success} onPress={() => navigation.navigate('Vehicules')} />
+          <QuickAction icon="routes" label="Nouvelle course" color={theme.info} onPress={() => navigation.navigate('Courses')} />
+          <QuickAction icon="account-plus" label="Ajouter chauffeur" color={theme.warning} onPress={() => navigation.navigate('More')} />
         </View>
       </View>
 
@@ -153,19 +276,25 @@ const { data: courses } = useQuery({
         <Text style={[styles.sectionTitle, { color: theme.text }]}>
           Activité récente
         </Text>
-        {[1, 2, 3].map((i) => (
-          <View key={i} style={[styles.activityItem, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <View style={[styles.activityDot, { backgroundColor: theme.primary }]} />
-            <View style={styles.activityContent}>
-              <Text style={[styles.activityTitle, { color: theme.text }]}>
-                Nouvelle course créée
-              </Text>
-              <Text style={[styles.activityTime, { color: theme.textMuted }]}>
-                Il y a {i} heure{i > 1 ? 's' : ''}
-              </Text>
+        {recentActivities.length > 0 ? (
+          recentActivities.map((activity) => (
+            <View key={`${activity.type}-${activity.id}`} style={[styles.activityItem, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <View style={[styles.activityDot, { backgroundColor: theme.primary }]} />
+              <View style={styles.activityContent}>
+                <Text style={[styles.activityTitle, { color: theme.text }]}>
+                  {activity.title}
+                </Text>
+                <Text style={[styles.activityTime, { color: theme.textMuted }]}>
+                  {activity.time}
+                </Text>
+              </View>
             </View>
-          </View>
-        ))}
+          ))
+        ) : (
+          <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+            Aucune activité récente
+          </Text>
+        )}
       </View>
     </ScrollView>
   );
@@ -253,6 +382,7 @@ const styles = StyleSheet.create({
   activityContent: { flex: 1 },
   activityTitle: { fontSize: 14, fontWeight: '500', marginBottom: 2 },
   activityTime: { fontSize: 12 },
+  emptyText: { fontSize: 14, fontStyle: 'italic', paddingVertical: 8 },
 });
 
 export default DashboardScreen;

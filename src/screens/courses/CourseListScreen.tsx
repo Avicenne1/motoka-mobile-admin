@@ -87,6 +87,7 @@ const CourseListScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
   const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
+  const [modalVisible, setModalVisible] = useState(false);
   const [newCourse, setNewCourse] = useState<{
     nomCourse: string;
     client_id: string;
@@ -151,22 +152,18 @@ const CourseListScreen = () => {
     }
   };
 
- const handleCreate = () => {
-  createMutation.mutate({
-    nomCourse: newCourse.nomCourse,
-    AdresseDepart: newCourse.AdresseDepart,   // ⚠️ obligatoire
-    AdresseArrive: newCourse.AdresseArrive,   // ⚠️ obligatoire
-    PrixEstime: newCourse.PrixEstime ? parseFloat(newCourse.PrixEstime) : 0,
-    Idclient: parseInt(newCourse.client_id),
-    departureTime: newCourse.departureTime || undefined,
-    passengers: newCourse.passengers ? parseInt(newCourse.passengers) : undefined,
-    Idagence: newCourse.Idagence ? parseInt(newCourse.Idagence) : undefined,
-    Idvehicule: newCourse.Idvehicule ? parseInt(newCourse.Idvehicule) : undefined,
-    Idchauffeur:parseInt(newCourse.Idchauffeur),
-    PrixReel: newCourse.PrixReel ? parseFloat(newCourse.PrixReel) : undefined,
-    statut_enum: newCourse.statut_enum, 
-  });
-};
+  const handleCreate = () => {
+    createMutation.mutate({
+      nomCourse: newCourse.nomCourse.trim(),
+      AdresseDepart: newCourse.AdresseDepart.trim(),
+      AdresseArrive: newCourse.AdresseArrive.trim(),
+      PrixEstime: parseFloat(newCourse.PrixEstime || '0'),
+      Idclient: parseInt(newCourse.client_id || '0'),
+      Idagence: newCourse.Idagence ? parseInt(newCourse.Idagence) : undefined,
+      Idvehicule: newCourse.Idvehicule ? parseInt(newCourse.Idvehicule) : undefined,
+      Idchauffeur: newCourse.Idchauffeur ? parseInt(newCourse.Idchauffeur) : undefined,
+    });
+  };
 
   const filterButtons: { label: string; value: StatutCourseEnum | undefined }[] = [
   { label: 'Toutes', value: undefined },
@@ -248,89 +245,6 @@ const CourseListScreen = () => {
         />
       )}
 
-      
-        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                Nouvelle course
-              </Text>
-            </View>
-
-            <ScrollView style={styles.modalBody}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Nom de la course *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.nomCourse}
-                onChangeText={(text) => setNewCourse({ ...newCourse, nomCourse: text })}
-                placeholder="Livraison Dakar"
-                placeholderTextColor={theme.textMuted}
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Client ID</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.client_id}
-                onChangeText={(text) => setNewCourse({ ...newCourse, client_id: text })}
-                placeholder="5"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Agence ID *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.Idagence}
-                onChangeText={(text) => setNewCourse({ ...newCourse, Idagence: text })}
-                placeholder="1"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Véhicule ID</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.Idvehicule}
-                onChangeText={(text) => setNewCourse({ ...newCourse, Idvehicule: text })}
-                placeholder="3"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Chauffeur ID</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.Idchauffeur}
-                onChangeText={(text) => setNewCourse({ ...newCourse, Idchauffeur: text })}
-                placeholder="4"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Prix réel (FCFA)</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newCourse.PrixReel}
-                onChangeText={(text) => setNewCourse({ ...newCourse, PrixReel: text })}
-                placeholder="25000"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.submitButton, { backgroundColor: theme.primary }]}
-              onPress={handleCreate}
-              disabled={createMutation.isPending || !newCourse.nomCourse || !newCourse.Idagence}
-            >
-              {createMutation.isPending ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.submitButtonText}>Créer</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
     </View>
   );
 };

@@ -17,6 +17,7 @@ import { useThemeColors } from '../../stores/themeStore';
 import { coursesApi } from '../../api/courses';
 import { vehiculesApi } from '../../api/vehicules';
 import { chauffeursApi } from '../../api/chauffeurs';
+import { itinerariesApi } from '../../api/itineraries';
 import { Course, StatutCourseEnum } from '../../types/models';
 import FormField from '../../components/forms/FormField';
 import SelectField from '../../components/forms/SelectField';
@@ -47,16 +48,14 @@ const CourseFormScreen = () => {
 
   const [formData, setFormData] = useState({
     nomCourse: editingCourse?.nomCourse || '',
+    type_course: (editingCourse?.type_course as 'passager' | 'colis' | 'mixte') || 'passager',
+    Iditinerary: editingCourse?.Iditinerary ? String(editingCourse.Iditinerary) : '',
     Idclient: editingCourse?.Idclient ? String(editingCourse.Idclient) : '',
     Idagence: editingCourse?.Idagence ? String(editingCourse.Idagence) : '',
     Idvehicule: editingCourse?.Idvehicule ? String(editingCourse.Idvehicule) : '',
     Idchauffeur: editingCourse?.Idchauffeur ? String(editingCourse.Idchauffeur) : '',
     AdresseDepart: editingCourse?.AdresseDepart || '',
     AdresseArrive: editingCourse?.AdresseArrive || '',
-    LatitudeDepart: editingCourse?.LatitudeDepart ? String(editingCourse.LatitudeDepart) : '',
-    LongitudeDepart: editingCourse?.LongitudeDepart ? String(editingCourse.LongitudeDepart) : '',
-    LatitudeArrivee: editingCourse?.LatitudeArrivee ? String(editingCourse.LatitudeArrivee) : '',
-    LongitudeArrive: editingCourse?.LongitudeArrive ? String(editingCourse.LongitudeArrive) : '',
     Distance_Km: editingCourse?.Distance_Km ? String(editingCourse.Distance_Km) : '',
     PrixReel: editingCourse?.PrixReel ? String(editingCourse.PrixReel) : '',
     PrixEstime: editingCourse?.PrixEstime ? String(editingCourse.PrixEstime) : '',
@@ -86,22 +85,27 @@ const CourseFormScreen = () => {
     queryFn: () => chauffeursApi.getAll(1),
   });
 
+  const { data: itinerairesData } = useQuery({
+    queryKey: ['itineraires-form'],
+    queryFn: () => itinerariesApi.getAll(1),
+  });
+
   const vehiculeOptions = [
     { value: '', label: 'Aucun véhicule', icon: 'truck' as IconName },
-    ...(vehiculesData?.map(v => ({
+    ...(Array.isArray(vehiculesData) ? vehiculesData.map(v => ({
       value: String(v.Idvehicule),
-      label: `${v.immatriculation} - ${v.marque} ${v.modele}`,
-      icon: 'truck' as IconName, 
-    })) || []),
+      label: `${v.immatriculation} - ${v.marque ?? ''} ${v.modele ?? ''}`,
+      icon: 'truck' as IconName,
+    })) : []),
   ];
 
   const chauffeurOptions = [
     { value: '', label: 'Aucun chauffeur', icon: 'account-off' as IconName },
-    ...(chauffeursData?.data?.map(c => ({
+    ...(Array.isArray(chauffeursData?.data) ? chauffeursData.data.map(c => ({
       value: String(c.id),
       label: c.name,
       icon: 'account' as IconName,
-    })) || []),
+    })) : []),
   ];
 
   const statusOptions   = [
@@ -109,6 +113,21 @@ const CourseFormScreen = () => {
     { value: 'en_cours', label: 'En cours', icon: 'routes' as IconName },
     { value: 'termine', label: 'Terminée', icon: 'check-circle' as IconName },
     { value: 'annulee', label: 'Annulée', icon: 'close-circle' as IconName},
+  ];
+
+  const typeCourseOptions = [
+    { value: 'passager', label: 'Passager', icon: 'account' as IconName },
+    { value: 'colis', label: 'Colis', icon: 'package-variant' as IconName },
+    { value: 'mixte', label: 'Mixte', icon: 'account-group' as IconName },
+  ];
+
+  const itineraireOptions = [
+    { value: '', label: 'Aucun itinéraire', icon: 'routes' as IconName },
+    ...(Array.isArray(itinerairesData?.data) ? itinerairesData.data.map((it: any) => ({
+      value: String(it.id),
+      label: `${it.nom} (${it.adresse_depart} → ${it.adresse_arrivee})`,
+      icon: 'map-marker-path' as IconName,
+    })) : []),
   ];
 
 
@@ -154,31 +173,27 @@ const CourseFormScreen = () => {
   const handleSubmit = () => {
     if (!validate()) return;
 
-   const data = {
+    const baseData = {
       nomCourse: formData.nomCourse.trim(),
-      Idclient: parseInt(formData.Idclient),
+      Idclient: parseInt(formData.Idclient || '0'),
       Idagence: formData.Idagence ? parseInt(formData.Idagence) : undefined,
       Idvehicule: formData.Idvehicule ? parseInt(formData.Idvehicule) : undefined,
-      Idchauffeur: parseInt(formData.Idchauffeur),
+      Idchauffeur: formData.Idchauffeur ? parseInt(formData.Idchauffeur) : undefined,
       AdresseDepart: formData.AdresseDepart.trim(),
       AdresseArrive: formData.AdresseArrive.trim(),
-      LatitudeDepart: formData.LatitudeDepart ? parseFloat(formData.LatitudeDepart) : undefined,
-      LongitudeDepart: formData.LongitudeDepart ? parseFloat(formData.LongitudeDepart) : undefined,
-      LatitudeArrivee: formData.LatitudeArrivee ? parseFloat(formData.LatitudeArrivee) : undefined,
-      LongitudeArrive: formData.LongitudeArrive ? parseFloat(formData.LongitudeArrive) : undefined,
-      Distance_Km: formData.Distance_Km ? parseFloat(formData.Distance_Km) : undefined,
-      PrixReel: formData.PrixReel ? parseFloat(formData.PrixReel) : undefined,
-      PrixEstime: parseFloat(formData.PrixEstime),
-      passengers: formData.passengers ? parseInt(formData.passengers) : undefined,
-      statut_enum: formData.statut_enum,
-      departureTime: formData.departureTime || undefined,
-      load: formData.load || undefined,
+      PrixEstime: parseFloat(formData.PrixEstime || '0'),
+      type_course: formData.type_course as 'passager' | 'colis' | 'mixte',
+      Iditinerary: formData.Iditinerary ? parseInt(formData.Iditinerary) : undefined,
     };
 
     if (isEditing) {
-      updateMutation.mutate(data);
+      const updateData = {
+        ...baseData,
+        statut_enum: formData.statut_enum,
+      };
+      updateMutation.mutate(updateData);
     } else {
-      createMutation.mutate(data);
+      createMutation.mutate(baseData);
     }
   };
 
@@ -220,6 +235,22 @@ const CourseFormScreen = () => {
             placeholder="Livraison Dakar - Thiès"
             required
             error={errors.nomCourse}
+          />
+
+          <SelectField
+            label="Type de course"
+            value={formData.type_course}
+            options={typeCourseOptions}
+            onSelect={(value) => setFormData({ ...formData, type_course: value as 'passager' | 'colis' | 'mixte' })}
+            required
+          />
+
+          <SelectField
+            label="Itinéraire"
+            value={formData.Iditinerary}
+            options={itineraireOptions}
+            onSelect={(value) => setFormData({ ...formData, Iditinerary: value })}
+            required
           />
 
           <FormField
@@ -292,41 +323,6 @@ const CourseFormScreen = () => {
               <FormField
                 label="Lat. départ"
                 icon="latitude"
-                value={formData.LatitudeDepart}
-                onChangeText={(text) => setFormData({ ...formData, LatitudeDepart: text })}
-                placeholder="14.7167"
-                keyboardType="decimal-pad"
-              />
-            </View>
-            <View style={styles.halfField}>
-              <FormField
-                label="Long. départ"
-                icon="longitude"
-                value={formData.LongitudeDepart}
-                onChangeText={(text) => setFormData({ ...formData, LongitudeDepart: text })}
-                placeholder="-17.4677"
-                keyboardType="decimal-pad"
-              />
-            </View>
-          </View>
-
-          <View style={styles.rowFields}>
-            <View style={styles.halfField}>
-              <FormField
-                label="Lat. arrivée"
-                icon="latitude"
-                value={formData.LatitudeArrivee}
-                onChangeText={(text) => setFormData({ ...formData, LatitudeArrivee: text })}
-                placeholder="14.7901"
-                keyboardType="decimal-pad"
-              />
-            </View>
-            <View style={styles.halfField}>
-              <FormField
-                label="Long. arrivée"
-                icon="longitude"
-                value={formData.LongitudeArrive}
-                onChangeText={(text) => setFormData({ ...formData, LongitudeArrive: text })}
                 placeholder="-16.9256"
                 keyboardType="decimal-pad"
               />

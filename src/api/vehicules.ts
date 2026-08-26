@@ -8,8 +8,21 @@ export interface CreateVehiculeRequest {
   TypeVehicule: TypeVehiculeEnum;
   marque?: string;
   modele?: string;
-  Capacite?: number; 
+  couleur?: string;
+  annee?: string;
+  Capacite?: number;
+  CapacitePassagers?: number;
+  CapacitePoids?: number;
+  VolumeBagages?: number;
   Idagence?: number;
+  Idsuccursale?: number;
+  Idchauffeur?: number | null;
+  proprietaire_type?: 'agence' | 'chauffeur';
+  commission_fixe_course?: number;
+  kilometrage?: number;
+  Date_Expir_Assurance?: string;
+  visiteTech?: string;
+  statut_enum?: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
 }
 
 export interface UpdateVehiculeRequest {
@@ -17,17 +30,30 @@ export interface UpdateVehiculeRequest {
   TypeVehicule?: TypeVehiculeEnum;
   marque?: string;
   modele?: string;
+  couleur?: string;
+  annee?: string;
   Capacite?: number;
-  statut_enum?: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
+  CapacitePassagers?: number;
+  CapacitePoids?: number;
+  VolumeBagages?: number;
+  Idagence?: number;
+  Idsuccursale?: number;
+  Idchauffeur?: number | null;
+  proprietaire_type?: 'agence' | 'chauffeur';
+  commission_fixe_course?: number;
   kilometrage?: number;
+  Date_Expir_Assurance?: string;
+  visiteTech?: string;
+  statut_enum?: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
 }
 
 export const vehiculesApi = {
   getAll: async (page = 1, status?: string): Promise<PaginatedResponse<Vehicule>> => {
     try {
-      let url = `/vehicules?page=${page}`;
-      if (status) url += `&status=${status}`;
-      const response = await apiClient.get<PaginatedResponse<Vehicule>>(url);
+      
+      const response = await apiClient.get<PaginatedResponse<Vehicule>>(`/vehicules`, {
+        params: { page, statut_enum: status },
+      });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));

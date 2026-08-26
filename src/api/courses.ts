@@ -11,9 +11,9 @@ export interface CreateCourseRequest {
   PrixEstime: number;
 
   Idclient: number;
-  Idchauffeur: number;
+  Idchauffeur?: number;
 
-  Idagence?: number;       
+  Idagence?: number;
   Idsuccursale?: number;
   Idvehicule?: number;
 

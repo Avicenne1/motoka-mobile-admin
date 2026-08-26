@@ -32,8 +32,25 @@ export const agencesApi = {
     }
   },
 
+  getAllAgences: async (): Promise<Agence[]> => {
+    try {
+      let page = 1;
+      const all: Agence[] = [];
+      while (true) {
+        const response = await apiClient.get<PaginatedResponse<Agence>>(`/agences`, { params: { page } });
+        const items = response.data.data;
+        all.push(...items);
+        if (!response.data.next_page_url) break;
+        page += 1;
+      }
+      return all;
+    } catch (error) {
+      throw new Error(handleApiError(error as AxiosError));
+    }
+  },
+
   getByIdDetail: async (id: number): Promise<AgenceDetail> => {
-    const response = await apiClient.get<AgenceDetail>(`/agences/${id}/detail`);
+    const response = await apiClient.get<AgenceDetail>(`/agences/${id}`);
     return response.data;
   },
 

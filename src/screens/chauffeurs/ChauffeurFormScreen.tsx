@@ -49,13 +49,18 @@ const ChauffeurFormScreen = () => {
   
 
   const [formData, setFormData] = useState({
-    name: '',
-    prenom: '',
-    email: '',
-    telephone: '',
+    name: (editingChauffeur as any)?.name || '',
+    prenom: (editingChauffeur as any)?.prenom || '',
+    email: (editingChauffeur as any)?.email || '',
+    telephone: editingChauffeur?.telephone || '',
     password: '',
     password_confirmation: '',
-    Idagence: '',
+    adresse: editingChauffeur?.adresse || '',
+    numeroPermis: editingChauffeur?.numeroPermis || '',
+    salaireBase: editingChauffeur?.salaireBase?.toString() || '',
+    commission: editingChauffeur?.commission?.toString() || '',
+    statut_enum: editingChauffeur?.statut_Enum || 'disponible',
+    Idagence: editingChauffeur?.Idagence?.toString() || '',
   });
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -104,26 +109,35 @@ const ChauffeurFormScreen = () => {
 
 
   const handleSubmit = () => {
-  if (!validate()) return;
+    if (!validate()) return;
 
-  const data: CreateChauffeurRequest = {
-    name: formData.name.trim(),
-    prenom: formData.prenom.trim(),
-    email: formData.email.trim(),
-    telephone: formData.telephone.trim(),
-    password: formData.password,
-    password_confirmation:
-      formData.password_confirmation,
+    if (isEditing) {
+      // Mode édition : UpdateChauffeurRequest
+      const updateData: UpdateChauffeurRequest = {
+        nomChauffeur: formData.name.trim(),
+        telephone: formData.telephone.trim(),
+        adresse: formData.adresse.trim() || undefined,
+        numeroPermis: formData.numeroPermis.trim() || undefined,
+        salaireBase: formData.salaireBase ? parseFloat(formData.salaireBase) : undefined,
+        commission: formData.commission ? parseFloat(formData.commission) : undefined,
+        statut: formData.statut_enum as StatutChauffeurEnum,
+        Idagence: formData.Idagence ? parseInt(formData.Idagence) : undefined,
+      };
+      updateMutation.mutate(updateData);
+    } else {
+      // Mode création : CreateChauffeurRequest
+      const createData: CreateChauffeurRequest = {
+        name: formData.name.trim(),
+        prenom: formData.prenom.trim() || undefined,
+        email: formData.email.trim(),
+        telephone: formData.telephone.trim(),
+        password: formData.password,
+        password_confirmation: formData.password_confirmation,
+        Idagence: formData.Idagence ? parseInt(formData.Idagence) : undefined,
+      };
+      createMutation.mutate(createData);
+    }
   };
-  
-  if (isSuperAdmin) {
-    data.Idagence = Number(formData.Idagence);
-  }
-
-  createMutation.mutate(data);
-
-  console.log('DATA_ENVOYE =', data)
-};
 
   const isPending = createMutation.isPending || updateMutation.isPending;
   const errorMessage = createMutation.error?.message || updateMutation.error?.message;
@@ -185,43 +199,88 @@ const ChauffeurFormScreen = () => {
             required
             error={errors.telephone}
           />
+
+          {!isEditing && (
+            <>
+              <FormField
+                label="Mot de passe"
+                icon="lock"
+                value={formData.password}
+                onChangeText={(text) => setFormData({ ...formData, password: text })}
+                secureTextEntry
+                required
+              />
+
+              <FormField
+                label="Confirmer le mot de passe"
+                icon="lock-check"
+                value={formData.password_confirmation}
+                onChangeText={(text) => setFormData({ ...formData, password_confirmation: text })}
+                secureTextEntry
+                required
+              />
+            </>
+          )}
+
           <FormField
-            label="Mot de passe"
-            icon="lock"
-            value={formData.password}
-            onChangeText={(text) =>
-                setFormData({ ...formData, password: text })
-            }
-            secureTextEntry
-            required
+            label="Adresse"
+            icon="map-marker"
+            value={formData.adresse}
+            onChangeText={(text) => setFormData({ ...formData, adresse: text })}
+            placeholder="Dakar, Sénégal"
           />
 
           <FormField
-            label="Confirmer le mot de passe"
-            icon="lock-check"
-            value={formData.password_confirmation}
-            onChangeText={(text) =>
-                setFormData({
-                ...formData,
-                password_confirmation: text,
-                })
-            }
-            secureTextEntry
-            required
+            label="Numéro permis"
+            icon="card-account-details"
+            value={formData.numeroPermis}
+            onChangeText={(text) => setFormData({ ...formData, numeroPermis: text })}
+            placeholder="PERM123456"
           />
+
+          <View style={styles.rowFields}>
+            <View style={styles.halfField}>
+              <FormField
+                label="Salaire base"
+                icon="cash"
+                value={formData.salaireBase}
+                onChangeText={(text) => setFormData({ ...formData, salaireBase: text })}
+                placeholder="150000"
+                keyboardType="numeric"
+              />
+            </View>
+            <View style={styles.halfField}>
+              <FormField
+                label="Commission (%)"
+                icon="percent"
+                value={formData.commission}
+                onChangeText={(text) => setFormData({ ...formData, commission: text })}
+                placeholder="10"
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          <SelectField
+            label="Statut"
+            value={formData.statut_enum}
+            options={[
+              { value: 'disponible', label: 'Disponible', icon: 'check-circle' as any },
+              { value: 'en_course', label: 'En course', icon: 'car' as any },
+              { value: 'conge', label: 'En congé', icon: 'beach' as any },
+              { value: 'suspendu', label: 'Suspendu', icon: 'cancel' as any },
+            ]}
+            onSelect={(value) => setFormData({ ...formData, statut_enum: value })}
+          />
+
           {isSuperAdmin && (
             <FormField
-                label="ID Agence"
-                icon="office-building"
-                value={formData.Idagence}
-                onChangeText={(text) =>
-                setFormData({
-                    ...formData,
-                    Idagence: text,
-                })
-                }
-                keyboardType="numeric"
-                required
+              label="ID Agence"
+              icon="office-building"
+              value={formData.Idagence}
+              onChangeText={(text) => setFormData({ ...formData, Idagence: text })}
+              placeholder="1"
+              keyboardType="numeric"
             />
           )}
         </View>
@@ -283,6 +342,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  rowFields: { flexDirection: 'row', justifyContent: 'space-between' },
+  halfField: { width: '48%' },
 });
 
 export default ChauffeurFormScreen;

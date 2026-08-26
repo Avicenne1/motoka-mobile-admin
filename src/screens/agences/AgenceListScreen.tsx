@@ -98,15 +98,12 @@ const AgenceListScreen = () => {
     email: '',
     telephone: '',
     adresse: '',
-    ville: '',
   });
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ['agences', page, filterStatus],
     queryFn: () => agencesApi.getAll(page, filterStatus),
   });
-
-
 
   //const agences = data || [];
   // Si ton backend renvoie { data: Agence[], last_page: number, ... }

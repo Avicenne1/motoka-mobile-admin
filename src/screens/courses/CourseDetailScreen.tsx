@@ -292,7 +292,7 @@ const CourseDetailScreen = () => {
                         +{tx.montant.toLocaleString()} FCFA
                       </Text>
                       <Text style={[styles.transactionType, { color: theme.textSecondary }]}>
-                        {tx.Type_Transaction_Enum}
+                        {tx.Type_Transaction_Enum ?? 'N/A'}
                       </Text>
                     </View>
                   </View>

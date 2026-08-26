@@ -29,9 +29,7 @@ interface FormErrors {
   email?: string;
   telephone?: string;
   adresse?: string;
-  ville?: string;
   plan_enum?: string;
-  //statut_enum?: string;
 }
 
 const AgenceFormScreen = () => {
@@ -50,9 +48,7 @@ const AgenceFormScreen = () => {
     email: editingAgence?.email || '',
     telephone: editingAgence?.telephone || '',
     adresse: editingAgence?.adresse || '',
-    ville: editingAgence?.ville || '',
     plan_enum: (editingAgence?.plan_enum as PlanEnum | 'business' | 'enterprise' | 'starter'),
-    //statut_enum: (editingAgence?.statut_enum || 'actif')
   });
 
   const planOptions : {value: PlanEnum, label:string; icon?: IconName}[]= [
@@ -109,10 +105,7 @@ const AgenceFormScreen = () => {
       email: formData.email.trim(),
       telephone: formData.telephone.trim() || undefined,
       adresse: formData.adresse.trim() || undefined,
-      //logo_url: undefined, // ou champ optionnel
-      ville: formData.ville.trim() || undefined,
       plan_enum: formData.plan_enum as PlanEnum,
-      //statut_enum: formData.statut_enum as StatutAgenceEnum, 
     };
 
     if (isEditing) {
@@ -120,14 +113,14 @@ const AgenceFormScreen = () => {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ['agences'] });
           queryClient.invalidateQueries({ queryKey: ['agence', editingAgence!.Idagence] });
-          navigation.navigate('AgenceDetail', { agenceId: editingAgence!.Idagence, ville: data.ville }); 
+          navigation.navigate('AgenceDetail', { agenceId: editingAgence!.Idagence }); 
         },
       });
     } else {
       createMutation.mutate(data, {
         onSuccess: (newAgence) => {
           queryClient.invalidateQueries({ queryKey: ['agences'] });
-          navigation.navigate('AgenceDetail', { agenceId: newAgence.Idagence, ville: data.ville }); 
+          navigation.navigate('AgenceDetail', { agenceId: newAgence.Idagence }); 
         },
       });
     }
@@ -207,15 +200,6 @@ const AgenceFormScreen = () => {
             onChangeText={(text) => setFormData({ ...formData, adresse: text })}
             placeholder="Rue 10, Beni"
             error={errors.adresse}
-          />
-
-          <FormField
-            label="Ville"
-            icon="city"
-            value={formData.ville}
-            onChangeText={(text) => setFormData({ ...formData, ville: text })}
-            placeholder="Beni"
-            error={errors.ville}
           />
           <SelectField
             label="Formule d'abonnement"

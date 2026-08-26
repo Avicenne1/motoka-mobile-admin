@@ -32,9 +32,11 @@ export interface CreateChauffeurResponse {
 }
 
 export const chauffeursApi = {
-  getAll: async (page = 1): Promise<PaginatedResponse<ChauffeurUser>> => {
+  getAll: async (page = 1, statut?: StatutChauffeurEnum): Promise<PaginatedResponse<ChauffeurUser>> => {
     try {
-      const response = await apiClient.get<PaginatedResponse<ChauffeurUser>>(`admin/chauffeurs?page=${page}`);
+      let url = `admin/chauffeurs?page=${page}`;
+      if (statut) url += `&statut=${statut}`;
+      const response = await apiClient.get<PaginatedResponse<ChauffeurUser>>(url);
       
       return response.data;
     } catch (error) {

@@ -7,24 +7,26 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { vehiculesApi } from '../../api/vehicules';
-import { Vehicule, TypeVehiculeEnum } from '../../types/models';
+import { agencesApi } from '../../api/agences';
+import { Vehicule, TypeVehiculeEnum, Agence } from '../../types/models';
+import { CreateVehiculeRequest } from '../../api/vehicules';
 import FormField from '../../components/forms/FormField';
 import SelectField from '../../components/forms/SelectField';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import {RouteProp} from '@react-navigation/native';
+import { RouteProp } from '@react-navigation/native';
 import { VehiculeStackParamList } from '../../navigation/AppNavigator';
-import { useAuthStore} from '../../stores/authStore'
+import { useAuthStore } from '../../stores/authStore';
+import { Platform } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 
-
-
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 type VehiculeFormRouteParams = {
   params: { vehicule?: Vehicule };
@@ -35,54 +37,139 @@ interface FormErrors {
   TypeVehicule?: string;
   marque?: string;
   Capacite?: string;
-  kilometrage?: string;
   CapacitePassagers?: string;
-  visiteTech?:string;
-  Date_Expir_Assurance?:string
+  CapacitePoids?: string;
+  VolumeBagages?: string;
+  Date_Expir_Assurance?: string;
+  visiteTech?: string;
+  kilometrage?: string;
+  commission_fixe_course?: string;
+  Idagence?: string;
+  Idsuccursale?: string;
+  Idchauffeur?: string;
 }
+
+type VehiculeFormState = {
+  immatriculation: string;
+  TypeVehicule: TypeVehiculeEnum;
+  marque: string;
+  modele: string;
+  couleur: string;
+  annee: string;
+  Capacite: string;
+  CapacitePassagers: string;
+  CapacitePoids: string;
+  VolumeBagages: string;
+  Date_Expir_Assurance: string;
+  visiteTech: string;
+  kilometrage: string;
+  proprietaire_type: 'agence' | 'chauffeur';
+  Idchauffeur: string;
+  Idagence: string;
+  Idsuccursale: string;
+  commission_fixe_course: string;
+  statut_enum: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
+};
 
 const VehiculeFormScreen = () => {
   const theme = useThemeColors();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-  const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeForm'>>()
-  const editingVehicule = route.params?.vehicule as Vehicule;
+  const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeForm'>>();
+  const editingVehicule = route.params?.vehicule as Vehicule | undefined;
   const isEditing = !!editingVehicule;
   const { user } = useAuthStore();
-  const [formData, setFormData] = useState({
+
+  const [formData, setFormData] = useState<VehiculeFormState>({
     immatriculation: editingVehicule?.immatriculation || '',
-    TypeVehicule: editingVehicule?.type ?? ('taxi' as TypeVehiculeEnum),
+    TypeVehicule: editingVehicule?.type ?? 'taxi',
     marque: editingVehicule?.marque || '',
     modele: editingVehicule?.modele || '',
     couleur: editingVehicule?.couleur || '',
     annee: editingVehicule?.annee || '',
-    Capacite: editingVehicule?.capacite.globale? String(editingVehicule.capacite.globale) : '',
-    CapacitePassagers: editingVehicule?.capacite.passagers? String(editingVehicule.capacite.passagers) : '',
+    Capacite: editingVehicule?.capacite.globale ? String(editingVehicule.capacite.globale) : '',
+    CapacitePassagers: editingVehicule?.capacite.passagers ? String(editingVehicule.capacite.passagers) : '',
     CapacitePoids: editingVehicule?.capacite.poids ? String(editingVehicule.capacite.poids) : '',
     VolumeBagages: editingVehicule?.capacite.volume_bagages ? String(editingVehicule.capacite.volume_bagages) : '',
-    statut_enum: editingVehicule?.statut || 'disponible',
     Date_Expir_Assurance: editingVehicule?.dates_importantes.expiration_assurance || '',
     visiteTech: editingVehicule?.dates_importantes.visite_technique || '',
     kilometrage: editingVehicule?.kilometrage ? String(editingVehicule.kilometrage) : '',
-    proprietaire_type: editingVehicule?.proprietaire_type || 'agence',
+    proprietaire_type: editingVehicule?.proprietaire_type === 'chauffeur' ? 'chauffeur' : 'agence',
     Idchauffeur: editingVehicule?.Idchauffeur ? String(editingVehicule.Idchauffeur) : '',
     Idagence: editingVehicule?.Idagence ? String(editingVehicule.Idagence) : '',
-});
+    Idsuccursale: '',
+    commission_fixe_course: '',
+    statut_enum: editingVehicule?.statut || 'disponible',
+  });
 
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const [showAssuranceDate, setShowAssuranceDate] = useState(false);
+  const [showVisiteDate, setShowVisiteDate] = useState(false);
+
+  const { data: agencesData } = useQuery({
+    queryKey: ['agences-all'],
+    queryFn: () => agencesApi.getAllAgences(),
+  });
+
+  const agences = agencesData ?? [];
+
+  const openAssuranceDate = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance) : new Date(),
+        onChange: (_event: any, date?: Date) => {
+          if (!date) return;
+          const formatted = date.toISOString().split('T')[0];
+          setFormData({ ...formData, Date_Expir_Assurance: formatted });
+        },
+        mode: 'date',
+      });
+    } else {
+      setShowAssuranceDate(true);
+    }
+  };
+
+  const openVisiteDate = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: formData.visiteTech ? new Date(formData.visiteTech) : new Date(),
+        onChange: (_event: any, date?: Date) => {
+          if (!date) return;
+          const formatted = date.toISOString().split('T')[0];
+          setFormData({ ...formData, visiteTech: formatted });
+        },
+        mode: 'date',
+      });
+    } else {
+      setShowVisiteDate(true);
+    }
+  };
+
   const typeOptions = [
+    { value: 'taxi', label: 'Taxi', icon: 'taxi' as IconName },
     { value: 'bus', label: 'Bus', icon: 'bus' as IconName },
-    { value: 'taxi', label: 'Taxi', icon: 'taxi' as IconName},
     { value: 'camion', label: 'Camion', icon: 'truck-delivery' as IconName },
     { value: 'moto', label: 'Moto', icon: 'motorbike' as IconName },
+  ];
+
+  const proprietaireOptions = [
+    { value: 'agence', label: 'Agence', icon: 'office-building' as IconName },
+    { value: 'chauffeur', label: 'Chauffeur', icon: 'account' as IconName },
+  ];
+
+  const statutOptions = [
+    { value: 'disponible', label: 'Disponible' },
+    { value: 'en_mission', label: 'En mission' },
+    { value: 'maintenance', label: 'Maintenance' },
+    { value: 'hors_service', label: 'Hors service' },
   ];
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
 
     if (!formData.immatriculation.trim()) {
-      newErrors.immatriculation = 'L\'immatriculation est obligatoire';
+      newErrors.immatriculation = "L'immatriculation est obligatoire";
     }
 
     if (!formData.TypeVehicule) {
@@ -93,23 +180,82 @@ const VehiculeFormScreen = () => {
       newErrors.marque = 'La marque est obligatoire';
     }
 
-    if (formData.Capacite && isNaN(Number(formData.Capacite))) {
+    if (formData.Capacite && formData.Capacite !== '0' && isNaN(Number(formData.Capacite))) {
       newErrors.Capacite = 'La capacité doit être un nombre';
+    }
+
+    if (formData.CapacitePassagers && isNaN(Number(formData.CapacitePassagers))) {
+      newErrors.CapacitePassagers = 'La capacité passagers doit être un nombre';
+    }
+
+    if (formData.CapacitePoids && isNaN(Number(formData.CapacitePoids))) {
+      newErrors.CapacitePoids = 'La capacité poids doit être un nombre';
+    }
+
+    if (formData.VolumeBagages && isNaN(Number(formData.VolumeBagages))) {
+      newErrors.VolumeBagages = 'Le volume bagages doit être un nombre';
     }
 
     if (formData.kilometrage && isNaN(Number(formData.kilometrage))) {
       newErrors.kilometrage = 'Le kilométrage doit être un nombre';
     }
 
+    if (formData.commission_fixe_course && isNaN(Number(formData.commission_fixe_course))) {
+      newErrors.commission_fixe_course = 'La commission doit être un nombre';
+    }
+
+    if (user?.role_enum === 'superAdmin' && !formData.Idagence) {
+      newErrors.Idagence = "L'ID agence est obligatoire";
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
+  const buildPayload = () => {
+    const base: any = {
+      immatriculation: formData.immatriculation.trim().toUpperCase(),
+      TypeVehicule: formData.TypeVehicule,
+      marque: formData.marque.trim() || undefined,
+      modele: formData.modele.trim() || undefined,
+      couleur: formData.couleur.trim() || undefined,
+      annee: formData.annee.trim() || undefined,
+      Capacite: formData.Capacite ? Number(formData.Capacite) : undefined,
+      CapacitePassagers: formData.CapacitePassagers ? Number(formData.CapacitePassagers) : undefined,
+      CapacitePoids: formData.CapacitePoids ? Number(formData.CapacitePoids) : undefined,
+      VolumeBagages: formData.VolumeBagages ? Number(formData.VolumeBagages) : undefined,
+      Date_Expir_Assurance: formData.Date_Expir_Assurance.trim() || undefined,
+      visiteTech: formData.visiteTech.trim() || undefined,
+      kilometrage: formData.kilometrage ? Number(formData.kilometrage) : undefined,
+      proprietaire_type: formData.proprietaire_type,
+      statut_enum: formData.statut_enum,
+    };
+
+    if (formData.Idagence) {
+      base.Idagence = Number(formData.Idagence);
+    }
+    if (formData.Idsuccursale) {
+      base.Idsuccursale = Number(formData.Idsuccursale);
+    }
+    if (formData.Idchauffeur) {
+      base.Idchauffeur = Number(formData.Idchauffeur);
+    }
+    if (formData.commission_fixe_course) {
+      base.commission_fixe_course = Number(formData.commission_fixe_course);
+    }
+
+    return base;
+  };
+
   const createMutation = useMutation({
-    mutationFn: vehiculesApi.create,
+    mutationFn: (data: CreateVehiculeRequest) => vehiculesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicules'] });
       navigation.goBack();
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || error?.message || "Impossible de créer le véhicule";
+      Alert.alert('Erreur', message);
     },
   });
 
@@ -121,46 +267,23 @@ const VehiculeFormScreen = () => {
       queryClient.invalidateQueries({ queryKey: ['vehicule', editingVehicule!.id] });
       navigation.goBack();
     },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || error?.message || "Impossible de modifier le véhicule";
+      Alert.alert('Erreur', message);
+    },
   });
 
   const handleSubmit = () => {
     if (!validate()) return;
 
-    const data = {
-        // Champs obligatoires
-        immatriculation: formData.immatriculation.trim().toUpperCase(), 
-        TypeVehicule: formData.TypeVehicule as TypeVehiculeEnum,        
-        marque: formData.marque.trim() || undefined,                    
-        Capacite: formData.Capacite ? parseInt(formData.Capacite) : undefined, 
-        CapacitePassagers: formData.CapacitePassagers ? parseInt(formData.CapacitePassagers) : undefined, 
-        Date_Expir_Assurance: formData.Date_Expir_Assurance,            
-        visiteTech: formData.visiteTech,                              
-        kilometrage: formData.kilometrage ? parseInt(formData.kilometrage) : undefined,
-
-        // Champs optionnels
-        modele: formData.modele.trim() || undefined,                    
-        couleur: formData.couleur.trim() || undefined,                  
-        annee: formData.annee || undefined,                             
-        CapacitePoids: formData.CapacitePoids ? parseFloat(formData.CapacitePoids) : undefined,
-        VolumeBagages: formData.VolumeBagages ? parseFloat(formData.VolumeBagages) : undefined, 
-        statut_enum: formData.statut_enum,                              
-        proprietaire_type: formData.proprietaire_type,                  
-        Idchauffeur: formData.proprietaire_type === 'chauffeur'
-        ? (formData.Idchauffeur ? parseInt(formData.Idchauffeur) : undefined)
-        : undefined,                                                 
-
-        // Champ conditionnel (superAdmin uniquement)
-        Idagence: user?.role_enum === 'superAdmin'
-        ? (formData.Idagence ? parseInt(formData.Idagence) : undefined)
-        : undefined,                                                  
-    };
+    const payload = buildPayload();
 
     if (isEditing) {
-        updateMutation.mutate(data);
+      updateMutation.mutate(payload);
     } else {
-        createMutation.mutate(data);
+      createMutation.mutate(payload);
     }
- };
+  };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
   const errorMessage = createMutation.error?.message || updateMutation.error?.message;
@@ -189,9 +312,8 @@ const VehiculeFormScreen = () => {
         )}
 
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>
-            Informations du véhicule
-          </Text>
+          <Text style={[styles.formTitle, { color: theme.text }]}>Informations générales</Text>
+
           <FormField
             label="Immatriculation"
             icon="card-text"
@@ -219,7 +341,6 @@ const VehiculeFormScreen = () => {
             required
             error={errors.marque}
           />
-
           <FormField
             label="Modèle"
             icon="car-shift-pattern"
@@ -227,7 +348,6 @@ const VehiculeFormScreen = () => {
             onChangeText={(text) => setFormData({ ...formData, modele: text })}
             placeholder="Sprinter"
           />
-
           <FormField
             label="Couleur"
             icon="palette"
@@ -241,39 +361,101 @@ const VehiculeFormScreen = () => {
             value={formData.annee}
             onChangeText={(text) => setFormData({ ...formData, annee: text })}
             placeholder="2024"
+            keyboardType="numeric"
           />
-           <Text style={[styles.formTitle, { color: theme.text }]}></Text>
-           <Text style={[styles.formTitle, { color: theme.text }]}>Dates importantes</Text>
-           <FormField
-            label="Date expiration assurance"
-            icon="calendar"
-            value={formData.Date_Expir_Assurance}
-            onChangeText={(text) => setFormData({ ...formData, Date_Expir_Assurance: text })}
-            placeholder="2026-12-31"
-            required
-            error={errors.Date_Expir_Assurance}
-          />
-          <FormField
-            label="Date visite technique"
-            icon="calendar-check"
-            value={formData.visiteTech}
-            onChangeText={(text) => setFormData({ ...formData, visiteTech: text })}
-            placeholder="2026-11-30"
-            required
-            error={errors.visiteTech}
-          />
-          <Text style={[styles.formTitle, { color: theme.text }]}></Text>
+        </View>
+
+        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.formTitle, { color: theme.text }]}>Dates importantes</Text>
+
+          <TouchableOpacity
+            style={[
+              styles.dateButton,
+              { backgroundColor: theme.background, borderColor: errors.Date_Expir_Assurance ? theme.error : theme.border },
+              errors.Date_Expir_Assurance && { borderWidth: 2 },
+            ]}
+            onPress={openAssuranceDate}
+          >
+            <MaterialCommunityIcons name="calendar" size={18} color={theme.textMuted} />
+            <Text style={[styles.dateButtonText, { color: formData.Date_Expir_Assurance ? theme.text : theme.textMuted }]}>
+              {formData.Date_Expir_Assurance || 'Date expiration assurance'}
+            </Text>
+            <MaterialCommunityIcons name="chevron-down" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
+          {Platform.OS === 'ios' && showAssuranceDate && (
+            <DateTimePicker
+              value={formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance) : new Date()}
+              mode="date"
+              display="spinner"
+              onChange={(event, selectedDate) => {
+                if (event.type === 'dismissed') {
+                  setShowAssuranceDate(false);
+                  return;
+                }
+                if (selectedDate) {
+                  const formatted = selectedDate.toISOString().split('T')[0];
+                  setFormData({ ...formData, Date_Expir_Assurance: formatted });
+                }
+              }}
+            />
+          )}
+          {errors.Date_Expir_Assurance && (
+            <Text style={[styles.errorText, { color: theme.error }]}>
+              <MaterialCommunityIcons name="alert-circle" size={12} /> {errors.Date_Expir_Assurance}
+            </Text>
+          )}
+
+          <TouchableOpacity
+            style={[
+              styles.dateButton,
+              { backgroundColor: theme.background, borderColor: errors.visiteTech ? theme.error : theme.border },
+              errors.visiteTech && { borderWidth: 2 },
+            ]}
+            onPress={openVisiteDate}
+          >
+            <MaterialCommunityIcons name="calendar-check" size={18} color={theme.textMuted} />
+            <Text style={[styles.dateButtonText, { color: formData.visiteTech ? theme.text : theme.textMuted }]}>
+              {formData.visiteTech || 'Date visite technique'}
+            </Text>
+            <MaterialCommunityIcons name="chevron-down" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
+          {Platform.OS === 'ios' && showVisiteDate && (
+            <DateTimePicker
+              value={formData.visiteTech ? new Date(formData.visiteTech) : new Date()}
+              mode="date"
+              display="spinner"
+              onChange={(event, selectedDate) => {
+                if (event.type === 'dismissed') {
+                  setShowVisiteDate(false);
+                  return;
+                }
+                if (selectedDate) {
+                  const formatted = selectedDate.toISOString().split('T')[0];
+                  setFormData({ ...formData, visiteTech: formatted });
+                }
+              }}
+            />
+          )}
+          {errors.visiteTech && (
+            <Text style={[styles.errorText, { color: theme.error }]}>
+              <MaterialCommunityIcons name="alert-circle" size={12} /> {errors.visiteTech}
+            </Text>
+          )}
+        </View>
+
+        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>Capacité</Text>
+
           <FormField
-            label="Capacité places"
+            label="Capacité globale"
             icon="weight"
             value={formData.Capacite}
             onChangeText={(text) => setFormData({ ...formData, Capacite: text })}
-            placeholder="18"
+            placeholder="1500"
             keyboardType="numeric"
+            required
             error={errors.Capacite}
           />
-
           <FormField
             label="Capacité passagers"
             icon="seat-passenger"
@@ -284,7 +466,6 @@ const VehiculeFormScreen = () => {
             required
             error={errors.CapacitePassagers}
           />
-          
           <FormField
             label="Capacité poids (kg)"
             icon="weight-kilogram"
@@ -292,57 +473,90 @@ const VehiculeFormScreen = () => {
             onChangeText={(text) => setFormData({ ...formData, CapacitePoids: text })}
             placeholder="200"
             keyboardType="numeric"
+            error={errors.CapacitePoids}
           />
-            <FormField
-                label="Volume bagages (L)"
-                icon="bag-suitcase"
-                value={formData.VolumeBagages}
-                onChangeText={(text) => setFormData({ ...formData, VolumeBagages: text })}
-                placeholder="300"
-                keyboardType="numeric"
-            />
-            <Text style={[styles.formTitle, { color: theme.text }]}></Text>
-            <Text style={[styles.formTitle, { color: theme.text }]}>Kilométrages et statut</Text>
-            <FormField
-                label="Kilométrage actuel"
-                icon="gauge"
-                value={formData.kilometrage}
-                onChangeText={(text) => setFormData({ ...formData, kilometrage: text })}
-                placeholder="12500"
-                keyboardType="numeric"
-                error={errors.kilometrage}
-            />
-            <SelectField
-                label="Propriétaire"
-                value={formData.proprietaire_type}
-                options={[
-                    { value: 'agence', label: 'Agence', icon: 'office-building' as IconName },
-                    { value: 'chauffeur', label: 'Chauffeur', icon: 'account' as IconName },
-                ]}
-                onSelect={(value) => setFormData({ ...formData, proprietaire_type: value })}
-            />
-            {formData.proprietaire_type === 'chauffeur' && (
-                <FormField
-                    label="ID Chauffeur"
-                    icon="account"
-                    value={formData.Idchauffeur}
-                    onChangeText={(text) => setFormData({ ...formData, Idchauffeur: text })}
-                    placeholder="12"
-                    keyboardType="numeric"
-                />
-            )}
-            {user?.role_enum === 'superAdmin' && (
-                <FormField
-                    label="ID Agence"
-                    icon="office-building"
-                    value={formData.Idagence}
-                    onChangeText={(text) => setFormData({ ...formData, Idagence: text })}
-                    placeholder="1"
-                    keyboardType="numeric"
-                    required
-                />
-                )}
+          <FormField
+            label="Volume bagages (L)"
+            icon="bag-suitcase"
+            value={formData.VolumeBagages}
+            onChangeText={(text) => setFormData({ ...formData, VolumeBagages: text })}
+            placeholder="300"
+            keyboardType="numeric"
+            error={errors.VolumeBagages}
+          />
+        </View>
 
+        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.formTitle, { color: theme.text }]}>Kilométrages, statut et commission</Text>
+
+          <FormField
+            label="Kilométrage actuel"
+            icon="gauge"
+            value={formData.kilometrage}
+            onChangeText={(text) => setFormData({ ...formData, kilometrage: text })}
+            placeholder="12500"
+            keyboardType="numeric"
+            required
+            error={errors.kilometrage}
+          />
+          <FormField
+            label="Commission fixe par course"
+            icon="cash"
+            value={formData.commission_fixe_course}
+            onChangeText={(text) => setFormData({ ...formData, commission_fixe_course: text })}
+            placeholder="500"
+            keyboardType="numeric"
+            error={errors.commission_fixe_course}
+          />
+          <SelectField
+            label="Statut"
+            value={formData.statut_enum}
+            options={statutOptions}
+            onSelect={(value) => setFormData({ ...formData, statut_enum: value as VehiculeFormState['statut_enum'] })}
+          />
+        </View>
+
+        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.formTitle, { color: theme.text }]}>Affectation</Text>
+
+          <SelectField
+            label="Propriétaire"
+            value={formData.proprietaire_type}
+            options={proprietaireOptions}
+            onSelect={(value) => setFormData({ ...formData, proprietaire_type: value as VehiculeFormState['proprietaire_type'] })}
+          />
+          {formData.proprietaire_type === 'chauffeur' && (
+            <FormField
+              label="ID Chauffeur"
+              icon="account"
+              value={formData.Idchauffeur}
+              onChangeText={(text) => setFormData({ ...formData, Idchauffeur: text })}
+              placeholder="12"
+              keyboardType="numeric"
+            />
+          )}
+          {user?.role_enum === 'superAdmin' && (
+            <SelectField
+              label="Agence"
+              value={formData.Idagence}
+              options={agences.map((agence: Agence) => ({
+                value: String(agence.Idagence),
+                label: agence.nom,
+                icon: 'office-building' as IconName,
+              }))}
+              onSelect={(value) => setFormData({ ...formData, Idagence: value })}
+              required
+              error={errors.Idagence}
+            />
+          )}
+          <FormField
+            label="ID Succursale"
+            icon="domain"
+            value={formData.Idsuccursale}
+            onChangeText={(text) => setFormData({ ...formData, Idsuccursale: text })}
+            placeholder="2"
+            keyboardType="numeric"
+          />
         </View>
 
         <TouchableOpacity
@@ -402,6 +616,17 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  dateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 50,
+    marginBottom: 16,
+  },
+  dateButtonText: { flex: 1, fontSize: 16, marginLeft: 8 },
+  errorText: { fontSize: 12, marginTop: 4 },
 });
 
-export default VehiculeFormScreen
+export default VehiculeFormScreen;

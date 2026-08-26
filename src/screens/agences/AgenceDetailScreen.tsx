@@ -14,7 +14,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { useThemeColors } from '../../stores/themeStore';
 import { agencesApi } from '../../api/agences';
-import { AgenceDetail, CreateAdminAgenceRequest, PlanEnum } from '../../types/models';
+import { Agence, CreateAdminAgenceRequest, PlanEnum } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AgenceStackParamList } from '../../navigation/AppNavigator';
 
@@ -39,28 +39,13 @@ const PlanBadge = ({ plan }: { plan: PlanEnum }) => {
   );
 };
 
-const StatRow = ({ icon, label, value, color }: { icon: IconName; label: string; value: string; color: string }) => {
-  const theme = useThemeColors();
-  return (
-    <View style={[styles.statRow, { backgroundColor: theme.surfaceVariant }]}>
-      <View style={[styles.statIcon, { backgroundColor: color + '20' }]}>
-        <MaterialCommunityIcons name={icon} size={20} color={color} />
-      </View>
-      <View style={styles.statContent}>
-        <Text style={[styles.statValue, { color: theme.text }]}>{value}</Text>
-        <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{label}</Text>
-      </View>
-    </View>
-  );
-};
-
 const AgenceDetailScreen = () => {
   const theme = useThemeColors();
   const route = useRoute<RouteProp<AgenceStackParamList, 'AgenceDetail'>>();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-  const { agenceId, ville } = route.params as { agenceId: number; ville?: string };
-  
+  const { agenceId } = route.params as { agenceId: number };
+   
   const [adminModalVisible, setAdminModalVisible] = useState(false);
   const [newAdmin, setNewAdmin] = useState<CreateAdminAgenceRequest>({
     name: '',
@@ -68,12 +53,12 @@ const AgenceDetailScreen = () => {
     password: '',
     password_confirmation: '',
     telephone: '',
-    Idagence: agenceId,
-});
+    agence_id: agenceId,
+  });
 
   const { data: agence, isLoading } = useQuery({
     queryKey: ['agence', agenceId],
-    queryFn: () => agencesApi.getByIdDetail(agenceId),
+    queryFn: () => agencesApi.getById(agenceId),
   });
 
   const statusMutation = useMutation({
@@ -96,7 +81,7 @@ const AgenceDetailScreen = () => {
         password: '',
         password_confirmation: '',
         telephone: '',
-        Idagence: agenceId,
+        agence_id: agenceId,
       });
     },
     onError: (error: any) => {
@@ -119,6 +104,7 @@ const AgenceDetailScreen = () => {
   };
 
   const handleCreateAdmin = () => {
+    console.log('CREATE ADMIN PAYLOAD:', JSON.stringify(newAdmin, null, 2));
     adminMutation.mutate(newAdmin);
   };
 
@@ -173,41 +159,6 @@ const AgenceDetailScreen = () => {
           </View>
         </View>
 
-        {/* Abonnement Info */}
-        {agence.abonnement && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              <MaterialCommunityIcons name="crown" size={18} color={theme.warning} /> Abonnement
-            </Text>
-            <View style={styles.abonnementRow}>
-              <View style={styles.abonnementItem}>
-                <Text style={[styles.abonnementLabel, { color: theme.textSecondary }]}>Formule</Text>
-                <PlanBadge plan={agence.plan_enum} />
-              </View>
-              <View style={styles.abonnementItem}>
-                <Text style={[styles.abonnementLabel, { color: theme.textSecondary }]}>Prix mensuel</Text>
-                <Text style={[styles.abonnementValue, { color: theme.text }]}>
-                  {agence.abonnement.prix_mensuel.toLocaleString()} {agence.abonnement.devise}
-                </Text>
-              </View>
-              <View style={styles.abonnementItem}>
-                <Text style={[styles.abonnementLabel, { color: theme.textSecondary }]}>Prix annuel</Text>
-                <Text style={[styles.abonnementValue, { color: theme.text }]}>
-                  {agence.abonnement.prix_annuel.toLocaleString()} {agence.abonnement.devise}
-                </Text>
-              </View>
-            </View>
-            {agence.ExpirationDate && (
-              <View style={[styles.expirationBadge, { backgroundColor: theme.warning + '15' }]}>
-                <MaterialCommunityIcons name="calendar-clock" size={14} color={theme.warning} />
-                <Text style={[styles.expirationText, { color: theme.warning }]}>
-                  Expire le {new Date(agence.ExpirationDate).toLocaleDateString('fr-FR')}
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
         {/* Contact Info */}
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -216,56 +167,9 @@ const AgenceDetailScreen = () => {
           <InfoRow icon="email" label="Email" value={agence.email} />
           <InfoRow icon="phone" label="Téléphone" value={agence.telephone || 'N/A'} />
           <InfoRow icon="map-marker" label="Adresse" value={agence.adresse || 'N/A'} />
-          <InfoRow icon="city" label="Ville" value={agence.ville || ville || 'N/A'} />
         </View>
 
-        {/* KPI Stats */}
-        <View style={[styles.section, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>
-            <MaterialCommunityIcons name="chart-bar" size={18} color={theme.primary} /> Statistiques
-          </Text>
-          <View style={styles.statsGrid}>
-            <StatRow icon="office-building" label="Succursales" value={String(agence.succursales_count || 0)} color={theme.primary} />
-            <StatRow icon="truck" label="Véhicules" value={String(agence.vehicules_count || 0)} color={theme.success} />
-            <StatRow icon="account-group" label="Chauffeurs" value={String(agence.chauffeurs_count || 0)} color={theme.info} />
-            <StatRow icon="routes" label="Courses" value={String(agence.courses_count || 0)} color={theme.warning} />
-            <StatRow icon="cash" label="Revenus" value={`${(agence.revenusTotal || 0).toLocaleString()} FC`} color={theme.success} />
-          </View>
-        </View>
-
-        {/* Admin Agence */}
-        <View style={[styles.section, { backgroundColor: theme.surface} ]}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              <MaterialCommunityIcons name="shield-account" size={18} color={theme.primary} /> Administrateur
-            </Text>
-            <TouchableOpacity
-              style={[styles.addAdminButton, { backgroundColor: theme.primary + '20' }]}
-              onPress={() => setAdminModalVisible(true)}
-            >
-              <MaterialCommunityIcons name="plus" size={16} color={theme.primary} />
-              <Text style={[styles.addAdminText, { color: theme.primary }]}>Ajouter</Text>
-            </TouchableOpacity>
-          </View>
-          {agence.admin_agence ? (
-            <View style={[styles.adminCard, {backgroundColor: theme.surfaceVariant, borderRadius: 12}]}>
-              <View style={[styles.adminAvatar, { backgroundColor: theme.primary }]}>
-                <Text style={styles.adminAvatarText}>{agence.admin_agence.name.charAt(0)}</Text>
-              </View>
-              <View style={styles.adminInfo}>
-                <Text style={[styles.adminName, { color: theme.text }]}>{agence.admin_agence.name}</Text>
-                <Text style={[styles.adminPhone, { color: theme.textSecondary }]}>{agence.admin_agence.telephone}</Text>
-                <Text style={[styles.adminEmail, { color: theme.secondary }]}>{agence.admin_agence.email}</Text>
-              </View>
-            </View>
-          ) : (
-            <Text style={[styles.noAdminText, { color: theme.textMuted }]}>
-              Aucun administrateur assigné
-            </Text>
-          )}
-        </View>
-
-        {/* Actions */}
+         {/* Actions */}
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             <MaterialCommunityIcons name="cog" size={18} color={theme.primary} /> Actions
@@ -424,31 +328,10 @@ const styles = StyleSheet.create({
   section: { padding: 16, borderRadius: 16, marginBottom: 16, elevation: 1 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
-  abonnementRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  abonnementItem: { alignItems: 'center', flex: 1 },
-  abonnementLabel: { fontSize: 12, marginBottom: 4 },
-  abonnementValue: { fontSize: 14, fontWeight: '600' },
-  expirationBadge: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8 },
-  expirationText: { fontSize: 12, marginLeft: 6, fontWeight: '500' },
   infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, marginBottom: 2 },
   infoValue: { fontSize: 14, fontWeight: '500' },
-  statsGrid: { gap: 10 },
-  statRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
-  statIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  statContent: { flex: 1 },
-  statValue: { fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
-  statLabel: { fontSize: 12 },
-  adminCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
-  adminAvatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  adminAvatarText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  adminInfo: { flex: 1 },
-  adminName: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
-  adminEmail: { fontSize: 12 },
-  noAdminText: { fontSize: 14, textAlign: 'center', padding: 20, fontStyle: 'italic' },
-  addAdminButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  addAdminText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
   actionsGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   actionButton: { flex: 1, alignItems: 'center', padding: 16, borderRadius: 12 },
   actionLabel: { fontSize: 12, fontWeight: '600', marginTop: 8 },
@@ -465,6 +348,15 @@ const styles = StyleSheet.create({
   fontSize: 12,
   marginTop: 2,
 },
+adminCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
+  adminAvatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  adminAvatarText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  adminInfo: { flex: 1 },
+  adminName: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
+  adminEmail: { fontSize: 12 },
+  noAdminText: { fontSize: 14, textAlign: 'center', padding: 20, fontStyle: 'italic' },
+  addAdminButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  addAdminText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
 
 });
 

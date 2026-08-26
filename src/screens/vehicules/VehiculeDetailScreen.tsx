@@ -96,8 +96,8 @@ const VehiculeDetailScreen = () => {
   }
 
   const typeIcons : Record<string, IconName>= {
-    bus: 'bus',
     taxi: 'taxi',
+    bus: 'bus',
     camion: 'truck-delivery',
     moto: 'motorbike',
   };

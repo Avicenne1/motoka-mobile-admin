@@ -7,13 +7,16 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Modal,
+  Alert,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useThemeColors } from '../../stores/themeStore';
 import { chauffeursApi } from '../../api/chauffeurs';
-import { ChauffeurDetail, StatutChauffeurEnum } from '../../types/models';
+import { ChauffeurDetail, StatutChauffeurEnum, Chauffeur } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { ChauffeurStackParamList } from '../../navigation/AppNavigator';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -50,7 +53,7 @@ const KpiCard = ({ icon, value, label, color }: { icon: IconName; value: string;
 const ChauffeurDetailScreen = () => {
   const theme = useThemeColors();
   const route = useRoute();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<ChauffeurStackParamList>>();
   const queryClient = useQueryClient();
   const { chauffeurId } = route.params as { chauffeurId: number };
 
@@ -84,8 +87,31 @@ const ChauffeurDetailScreen = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => chauffeursApi.delete(chauffeurId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
+      navigation.goBack();
+    },
+  });
+
   const handleStatusChange = (status: StatutChauffeurEnum) => {
     statusMutation.mutate({ id: chauffeurId, status });
+  };
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Supprimer le chauffeur',
+      'Cette action est irréversible. Voulez-vous continuer ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => deleteMutation.mutate(),
+        },
+      ]
+    );
   };
 
   if (isLoading) {
@@ -229,6 +255,29 @@ const ChauffeurDetailScreen = () => {
               </Text>
             </TouchableOpacity>
           ))}
+        </View>
+
+        {/* Actions */}
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            <MaterialCommunityIcons name="cog" size={18} color={theme.primary} /> Actions
+          </Text>
+          <View style={styles.actionsRow}>
+            <TouchableOpacity
+              style={[styles.actionButton, { backgroundColor: theme.primary + '20' }]}
+              onPress={() => navigation.navigate('ChauffeurForm', { chauffeur: chauffeurData })}
+            >
+              <MaterialCommunityIcons name="pencil" size={24} color={theme.primary} />
+              <Text style={[styles.actionLabel, { color: theme.primary }]}>Modifier</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, { backgroundColor: theme.error + '20' }]}
+              onPress={handleDelete}
+            >
+              <MaterialCommunityIcons name="delete" size={24} color={theme.error} />
+              <Text style={[styles.actionLabel, { color: theme.error }]}>Supprimer</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Tab Content */}
@@ -459,6 +508,10 @@ const styles = StyleSheet.create({
   salaireDetail: { fontSize: 12, marginBottom: 2 },
   emptyTabText: { textAlign: 'center', padding: 30, fontStyle: 'italic' },
   emptyText: { fontSize: 16, marginTop: 16 },
+  // Styles actions
+  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  actionButton: { flex: 1, alignItems: 'center', padding: 16, borderRadius: 12 },
+  actionLabel: { fontSize: 12, fontWeight: '600', marginTop: 8 },
   // Styles profil incomplet
   incompleteCard: { 
     width: '100%', 

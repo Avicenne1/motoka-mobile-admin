@@ -43,11 +43,13 @@ const VehiculeItem = ({
   };
 
   const typeIcons: Record<TypeVehiculeEnum, IconName>= {
-    bus: 'bus',
     taxi: 'taxi',
+    bus: 'bus',
     camion: 'truck-delivery',
     moto: 'motorbike',
+    
   };
+  
 
   return (
     <TouchableOpacity
@@ -106,6 +108,7 @@ const VehiculeListScreen = () => {
     queryFn: () => vehiculesApi.getAll(page, filterStatus),
   });
 
+
   const createMutation = useMutation({
     mutationFn: vehiculesApi.create,
     onSuccess: () => {
@@ -159,7 +162,7 @@ const VehiculeListScreen = () => {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <View style={[styles.container, { backgroundColor: theme.background, flex: 1 }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Véhicules</Text>
@@ -172,38 +175,41 @@ const VehiculeListScreen = () => {
       </View>
 
       {/* Filters */}
-      <ScrollView  
-        horizontal 
-        showsHorizontalScrollIndicator={false} 
-        style={styles.filterContainer}
-        contentContainerStyle={styles.filterContent}
-      >
-        {filterButtons.map((btn) => (
-          <TouchableOpacity
-            key={btn.label}
-            style={[
-              styles.filterButton,
-              { 
-                backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
-                borderColor: theme.border,
-              },
-            ]}
+      <View style={styles.filterWrapper}>
+        <ScrollView  
+          horizontal 
+          showsHorizontalScrollIndicator={false} 
+          contentContainerStyle={styles.filterContent}
+        >
+          {filterButtons.map((btn) => (
+            <TouchableOpacity
+              key={btn.label}
+              style={[
+                styles.filterButton,
+                { 
+                  backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
+                  borderColor: theme.border,
+                },
+              ]}
             onPress={() => {
+              if (filterStatus !== btn.value) {
+                setPage(1);
+              }
               setFilterStatus(btn.value);
-              setPage(1);
             }}
-          >
-            <Text style={[
-              styles.filterText,
-              { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
-            ]}>
-              {btn.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+            >
+              <Text style={[
+                styles.filterText,
+                { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
+              ]}>
+                {btn.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
-      {isLoading ? (
+      {(isLoading || isRefetching) ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
         <FlatList
@@ -215,6 +221,7 @@ const VehiculeListScreen = () => {
             } />
           )}
           contentContainerStyle={styles.list}
+          style={styles.flatList}
           refreshControl={
             <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
           }
@@ -243,38 +250,38 @@ const VehiculeListScreen = () => {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Immatriculation *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newVehicule.immatriculation}
-                onChangeText={(text) => setNewVehicule({ ...newVehicule, immatriculation: text })}
-                placeholder="AB-123-CD"
-                placeholderTextColor={theme.textMuted}
-                autoCapitalize="characters"
-              />
+              <ScrollView style={styles.modalBody}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>Immatriculation *</Text>
+                <TextInput
+                  style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
+                  value={newVehicule.immatriculation}
+                  onChangeText={(text) => setNewVehicule({ ...newVehicule, immatriculation: text })}
+                  placeholder="AB-123-CD"
+                  placeholderTextColor={theme.textMuted}
+                  autoCapitalize="characters"
+                />
 
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Type *</Text>
-              <View style={styles.typeSelector}>
-                {(['bus', 'taxi', 'camion', 'moto'] as TypeVehiculeEnum[]).map((type) => (
-                  <TouchableOpacity
-                    key={type}
-                    style={[
-                      styles.typeButton,
-                      {
-                        backgroundColor: newVehicule.TypeVehicule === type ? theme.primary : theme.background,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                    onPress={() => setNewVehicule({ ...newVehicule, TypeVehicule: type })}
-                  >
-                    <Text style={[
-                      styles.typeText,
-                      { color: newVehicule.TypeVehicule === type ? '#fff' : theme.text },
-                    ]}>
-                      {type}
-                    </Text>
-                  </TouchableOpacity>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>Type *</Text>
+                <View style={styles.typeSelector}>
+                  {(['taxi', 'bus', 'camion', 'moto'] as TypeVehiculeEnum[]).map((type) => (
+                    <TouchableOpacity
+                      key={type}
+                      style={[
+                        styles.typeButton,
+                        {
+                          backgroundColor: newVehicule.TypeVehicule === type ? theme.primary : theme.background,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                      onPress={() => setNewVehicule({ ...newVehicule, TypeVehicule: type })}
+                    >
+                      <Text style={[
+                        styles.typeText,
+                        { color: newVehicule.TypeVehicule === type ? '#fff' : theme.text },
+                      ]}>
+                        {type}
+                      </Text>
+                    </TouchableOpacity>
                 ))}
               </View>
 
@@ -345,8 +352,8 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 20, fontWeight: 'bold' },
   addButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  filterContainer: { maxHeight: 50 },
-  filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  filterWrapper: { paddingVertical: 8, backgroundColor: 'transparent' },
+  filterContent: { paddingHorizontal: 12, gap: 8 },
   filterButton: { 
     paddingHorizontal: 14, 
     paddingVertical: 6, 
@@ -355,6 +362,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   filterText: { fontSize: 12, fontWeight: '500' },
+  flatList: { flex: 1 },
   list: { padding: 12 },
   item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
   itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
