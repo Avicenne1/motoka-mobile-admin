@@ -1,5 +1,5 @@
 // src/screens/succursales/SuccursaleFormScreen.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { succursalesApi } from '../../api/succursales';
 import { Succursale } from '../../types/models';
@@ -21,9 +21,13 @@ import { RouteProp } from '@react-navigation/native';
 import { SuccursaleStackParamList } from '../../navigation/AppNavigator';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+import SelectField from '../../components/forms/SelectField';
+import { agencesApi } from '../../api/agences';
+import { useAuthStore } from '../../stores/authStore';
 
 interface FormErrors {
+  ville?: string;
+  agency?: string;
   nom?: string;
   adresse?: string;
   telephone?: string;
@@ -39,12 +43,23 @@ const SuccursaleFormScreen = () => {
   const isEditing = !!editingSuccursale;
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const { user, role } = useAuthStore();
+  const agencies = useQuery({
+    queryKey: ['agences', 'all'], queryFn: agencesApi.getAllAgences, enabled: role === 'superAdmin' && !isEditing,
+  });
   const [formData, setFormData] = useState({
     nom: editingSuccursale?.nom || '',
+    ville: editingSuccursale?.ville || '',
     adresse: editingSuccursale?.adresse || '',
     telephone: editingSuccursale?.telephone || '',
-    manager_id: editingSuccursale?.Idmanager?.toString() || '',
-    agence_id: editingSuccursale?.Idagence?.toString() || '',
+    manager: editingSuccursale?.Idmanager?.toString() ?? '',
+    agency: String(editingSuccursale?.Idagence ?? (role === 'adminAgence' ? user?.Idagence ?? '' : '')),
+  });
+
+  const managers = useQuery({
+    queryKey: ['responsables', formData.agency, editingSuccursale?.Idsuccursale],
+    queryFn: () => succursalesApi.managers(Number(formData.agency), editingSuccursale?.Idsuccursale),
+    enabled: !!formData.agency,
   });
 
   const validate = (): boolean => {
@@ -59,56 +74,45 @@ const SuccursaleFormScreen = () => {
     }
 
     if (!formData.telephone.trim()) {
-      newErrors.telephone = 'Le telephone est obligatoire';
+      newErrors.telephone = 'Le téléphone est obligatoire';
     }
 
+    if (!formData.agency) newErrors.agency = 'Sélectionnez une agence';
+    if (!formData.ville.trim()) newErrors.ville = 'La ville est obligatoire';
+    if (formData.ville.trim().length > 100) newErrors.ville = '100 caractères maximum';
+    if (formData.nom.trim().length > 100) newErrors.nom = '100 caractères maximum';
+    if (formData.adresse.trim().length > 255) newErrors.adresse = '255 caractères maximum';
+    if (formData.telephone.trim().length > 50) newErrors.telephone = '50 caractères maximum';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const createMutation = useMutation({
-    mutationFn: succursalesApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['succursales'] });
-      navigation.goBack();
+  const save = useMutation({
+    mutationFn: () => {
+      const fields = {
+        nom: formData.nom.trim(), ville: formData.ville.trim(),
+        adresse: formData.adresse.trim(), telephone: formData.telephone.trim(),
+        Idmanager: formData.manager ? Number(formData.manager) : null,
+      };
+      return editingSuccursale
+        ? succursalesApi.update(editingSuccursale.Idsuccursale, fields)
+        : succursalesApi.create({ ...fields, Idagence: Number(formData.agency) });
+    },
+    onSuccess: branch => {
+      for (const queryKey of [['succursales'], ['succursale', branch.Idsuccursale], ['responsables'],
+        ['abonnements', 'agence', branch.Idagence], ['agence', branch.Idagence]]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
+      if (isEditing) navigation.goBack();
+      else navigation.replace('SuccursaleDetail', { succursaleId: branch.Idsuccursale });
     },
   });
 
-  const updateMutation = useMutation({
-    mutationFn: (data: Partial<Succursale>) => succursalesApi.update(editingSuccursale!.Idsuccursale, data),
-  });
-
   const handleSubmit = () => {
-    if (!validate()) return;
-
-    const data = {
-      nom: formData.nom.trim(),
-      adresse: formData.adresse.trim(),
-      telephone: formData.telephone.trim(),
-      manager_id: formData.manager_id ? parseInt(formData.manager_id) : undefined,
-      agence_id: parseInt(formData.agence_id),
-    };
-
-    if (isEditing) {
-      updateMutation.mutate(data, {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: ['succursales'] });
-          queryClient.invalidateQueries({ queryKey: ['succursale', editingSuccursale!.Idsuccursale] });
-          navigation.goBack();
-        },
-      });
-    } else {
-      createMutation.mutate(data, {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: ['succursales'] });
-          navigation.goBack();
-        },
-      });
-    }
+    if (!save.isPending && validate()) save.mutate();
   };
-
-  const isPending = createMutation.isPending || updateMutation.isPending;
-  const errorMessage = createMutation.error?.message || updateMutation.error?.message;
+  const isPending = save.isPending;
+  const errorMessage = save.error?.message ?? agencies.error?.message ?? managers.error?.message;
 
   return (
     <KeyboardAvoidingView
@@ -135,9 +139,15 @@ const SuccursaleFormScreen = () => {
 
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>
-            Informations generales
+            Informations générales
           </Text>
 
+          {role === 'superAdmin' && !isEditing && <SelectField label="Agence" required
+            value={formData.agency} error={errors.agency}
+            options={(agencies.data ?? []).map(a => ({ value: String(a.Idagence), label: a.nom }))}
+            onSelect={agency => setFormData({ ...formData, agency, manager: '' })} />}
+          <FormField label="Ville" icon="city" value={formData.ville} required
+            onChangeText={ville => setFormData({ ...formData, ville })} placeholder="Lubumbashi" error={errors.ville} />
           <FormField
             label="Nom de la succursale"
             icon="domain"
@@ -159,7 +169,7 @@ const SuccursaleFormScreen = () => {
           />
 
           <FormField
-            label="Telephone"
+            label="Téléphone"
             icon="phone"
             value={formData.telephone}
             onChangeText={(text) => setFormData({ ...formData, telephone: text })}
@@ -169,14 +179,14 @@ const SuccursaleFormScreen = () => {
             error={errors.telephone}
           />
 
-          <FormField
-            label="ID Manager (optionnel)"
-            icon="account"
-            value={formData.manager_id}
-            onChangeText={(text) => setFormData({ ...formData, manager_id: text })}
-            placeholder="3"
-            keyboardType="numeric"
-          />
+          {!!formData.agency && <SelectField label="Responsable" value={formData.manager}
+            options={[{ value: '', label: 'Sans responsable' }, ...(managers.data ?? []).map(m => ({
+              value: String(m.id), label: m.name + ' · ' + m.email,
+            }))]} onSelect={manager => setFormData({ ...formData, manager })} />}
+          {managers.isLoading && <ActivityIndicator color={theme.primary} />}
+          {managers.data?.length === 0 && <Text style={{ color: theme.textSecondary }}>
+            Aucun administrateur de succursale disponible. Vous pourrez en affecter un ultérieurement.
+          </Text>}
         </View>
 
         <TouchableOpacity
@@ -188,7 +198,7 @@ const SuccursaleFormScreen = () => {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={styles.submitButtonText}>
-              {isEditing ? 'Enregistrer les modifications' : 'Creer la succursale'}
+              {isEditing ? 'Enregistrer les modifications' : 'Créer la succursale'}
             </Text>
           )}
         </TouchableOpacity>

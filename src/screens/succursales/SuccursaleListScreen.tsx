@@ -8,9 +8,9 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  ScrollView,
+  TextInput,
 } from 'react-native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { succursalesApi } from '../../api/succursales';
 import { Succursale } from '../../types/models';
@@ -19,7 +19,10 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SuccursaleStackParamList } from '../../navigation/AppNavigator';
 
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+import { useAuthStore } from '../../stores/authStore';
+import { can } from '../../navigation/access';
+import { agencesApi } from '../../api/agences';
+import SelectField from '../../components/forms/SelectField';
 
 const SuccursaleItem = ({
   succursale,
@@ -45,7 +48,7 @@ const SuccursaleItem = ({
             {succursale.nom}
           </Text>
           <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]}>
-            {succursale.adresse || 'N/A'}
+            {succursale.agence?.nom} · {succursale.adresse}
           </Text>
         </View>
       </View>
@@ -64,41 +67,33 @@ const SuccursaleItem = ({
 const SuccursaleListScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<SuccursaleStackParamList>>();
   const theme = useThemeColors();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [succursales, setSuccursales] = useState<Succursale[]>([]);
-
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['succursales', page],
-    queryFn: () => succursalesApi.getAll(page),
-  });
-
+  const role = useAuthStore(state => state.role);
+  const [agency, setAgency] = useState('');
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
   useEffect(() => {
-    if (data?.data) {
-      if (page === 1) {
-        setSuccursales(data.data);
-      } else {
-        setSuccursales((prev) => {
-          const merged = [...prev, ...data.data];
-          return merged.filter(
-            (s, index, self) => index === self.findIndex((x) => x.Idsuccursale === s.Idsuccursale)
-          );
-        });
-      }
-    }
-  }, [data, page]);
-
+    const timer = setTimeout(() => setTerm(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const agencies = useQuery({
+    queryKey: ['agences', 'all'], queryFn: agencesApi.getAllAgences, enabled: role === 'superAdmin',
+  });
+  const { data, isLoading, isRefetching, refetch, hasNextPage, fetchNextPage, isFetching, error } = useInfiniteQuery({
+    queryKey: ['succursales', 'liste', agency, term],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => succursalesApi.getAll(pageParam, Number(agency) || undefined, term),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
+  });
+  const succursales = data?.pages.flatMap(page => page.data) ?? [];
   const loadMore = () => {
-    if (data && page < data.last_page) {
-      setPage(page + 1);
-    }
+    if (!isFetching && hasNextPage && !error) void fetchNextPage();
   };
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
       <MaterialCommunityIcons name={"domain-outline" as any} size={64} color={theme.textMuted} />
       <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucune succursale trouvee
+        Aucune succursale trouvée
       </Text>
     </View>
   );
@@ -106,15 +101,26 @@ const SuccursaleListScreen = () => {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Succursales</Text>
-        <TouchableOpacity
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{data?.pages[0].total ?? '…'} succursale(s)</Text>
+        {can(role, 'SuccursaleForm') && <TouchableOpacity accessibilityLabel="Ajouter une succursale"
           style={[styles.addButton, { backgroundColor: theme.primary }]}
           onPress={() => navigation.navigate('SuccursaleForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
-
+      <View style={{ padding: 12, backgroundColor: theme.surface }}>
+        {role === 'superAdmin' && <SelectField label="Agence" value={agency}
+          options={[{ value: '', label: 'Toutes les agences' }, ...(agencies.data ?? []).map(a => ({
+            value: String(a.Idagence), label: a.nom,
+          }))]} onSelect={setAgency} error={agencies.error?.message} />}
+        <TextInput accessibilityLabel="Rechercher une succursale" placeholder="Nom, ville ou téléphone"
+          placeholderTextColor={theme.textMuted} value={search} onChangeText={setSearch} maxLength={100}
+          style={{ backgroundColor: theme.background, color: theme.text, padding: 12, borderRadius: 10 }} />
+        {error && <TouchableOpacity onPress={() => refetch()}>
+          <Text style={{ color: theme.error }}>{error.message} · Réessayer</Text>
+        </TouchableOpacity>}
+      </View>
       {isLoading ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
@@ -131,7 +137,7 @@ const SuccursaleListScreen = () => {
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={error ? null : renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
       )}

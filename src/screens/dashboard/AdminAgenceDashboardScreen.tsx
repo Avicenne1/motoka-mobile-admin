@@ -1,3 +1,4 @@
+import { transactionsApi } from '../../api/transactions';
 
 import React from 'react';
 import {
@@ -51,8 +52,14 @@ const AdminAgenceDashboardScreen = () => {
     queryFn: () => succursalesApi.getAll(1),
   });
 
+  const { data: report } = useQuery({
+    queryKey: ['finance', 'report', 'agencies', {}],
+    queryFn: () => transactionsApi.report(),
+  });
+
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
+    void queryClient.invalidateQueries({ queryKey: ['finance'] });
     queryClient.invalidateQueries({ queryKey: ['vehicules'] });
     queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
     queryClient.invalidateQueries({ queryKey: ['courses'] });
@@ -69,21 +76,21 @@ const AdminAgenceDashboardScreen = () => {
   }[] = [
     {
       title: 'Véhicules',
-      value: (vehicules as any)?.meta?.total?.toString() ?? '0',
+      value: vehicules?.total?.toString() ?? '0',
       icon: 'truck',
       color: theme.success,
       onPress: () => navigation.navigate('Vehicules'),
     },
     {
       title: 'Chauffeurs',
-      value: (chauffeurs as any)?.data?.total?.toString() ?? '0',
+      value: chauffeurs?.total?.toString() ?? '0',
       icon: 'account-group',
       color: theme.warning,
       onPress: () => navigation.navigate('More'),
     },
     {
       title: 'Courses',
-      value: (courses as any)?.data?.total?.toString() ?? '0',
+      value: courses?.total?.toString() ?? '0',
       icon: 'map-marker-path',
       color: theme.info,
       onPress: () => navigation.navigate('Courses'),
@@ -124,6 +131,12 @@ const AdminAgenceDashboardScreen = () => {
         </TouchableOpacity>
       </View>
 
+      {report && Object.entries(report).map(([currency, row]) => (
+        <View key={currency} style={{ backgroundColor: theme.surface, padding: 16, marginHorizontal: 16, borderRadius: 14, marginTop: 12 }}>
+          <Text style={{ color: theme.text, fontWeight: '700' }}>Solde · {row.solde.toLocaleString('fr-FR')} {currency}</Text>
+          <Text style={{ color: theme.textSecondary }}>Recettes {row.recettes.toLocaleString('fr-FR')} · Dépenses {row.depenses.toLocaleString('fr-FR')}</Text>
+        </View>
+      ))}
       <View style={styles.statsGrid}>
         {stats.map((stat) => (
           <StatCard

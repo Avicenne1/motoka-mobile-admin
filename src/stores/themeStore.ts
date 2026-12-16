@@ -64,8 +64,7 @@ export const useThemeStore = create<ThemeState>()(
       },
 
       toggleTheme: () => {
-        const current = get().theme;
-        const next = current === 'light' ? 'dark' : 'light';
+        const next = get().isDark ? 'light' : 'dark';
         set({ theme: next, isDark: next === 'dark' });
       },
     }),

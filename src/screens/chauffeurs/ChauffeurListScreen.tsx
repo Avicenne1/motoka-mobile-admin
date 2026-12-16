@@ -8,9 +8,9 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  ScrollView,
+  ScrollView, TextInput,
 } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { Chauffeur, ChauffeurUser, StatutChauffeurEnum } from '../../types/models';
@@ -42,7 +42,11 @@ const ChauffeurItem = ({
     suspendu: 'Suspendu',
   };
 
-  const profilComplete = chauffeur.chauffeur !== null;
+  const status = chauffeur.chauffeur?.statut_Enum;
+  const expiry = chauffeur.chauffeur?.DateValidite;
+  const expired = expiry && Date.parse(expiry.slice(0, 10) + 'T23:59:59') < Date.now();
+  const warning = chauffeur.est_actif != null && !chauffeur.est_actif ? 'Inactif' : expired ? 'Permis expiré' : null;
+  const color = warning ? theme.error : status ? statusColors[status] : theme.warning;
 
 
   return (
@@ -68,9 +72,9 @@ const ChauffeurItem = ({
             {chauffeur.email|| 'N/A'}
           </Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: profilComplete? theme.success + '20' : theme.warning + '20' }]}>
-          <Text style={[styles.badgeText, { color: profilComplete?theme.success: theme.warning  }]}>
-            {profilComplete?'Profil completé':'Profil incomplet'}
+        <View style={[styles.badge, { backgroundColor: color + '20' }]}>
+          <Text style={[styles.badgeText, { color: color  }]}>
+            {warning ?? (status ? statusLabels[status] : 'Profil incomplet')}
           </Text>
         </View>
       </View>
@@ -103,22 +107,23 @@ const ChauffeurItem = ({
 
 const ChauffeurListScreen = () => {
   const theme = useThemeColors();
-  const [page, setPage] = useState(1);
-  const [filterStatus, setFilterStatus] = useState<StatutChauffeurEnum | undefined>(undefined);
+  const [search, setSearch] = useState('');
+  const [q, setQuery] = useState('');
+  React.useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const [filterStatus, setFilterStatus] = useState<StatutChauffeurEnum | 'incomplet' | undefined>(undefined);
   const navigation = useNavigation<NativeStackNavigationProp<ChauffeurStackParamList>>(); 
 
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['chauffeurs', page, filterStatus],
-    queryFn: () => chauffeursApi.getAll(page, filterStatus),
+  const { data, isLoading, isRefetching, refetch, error, hasNextPage, fetchNextPage, isFetching } = useInfiniteQuery({
+    queryKey: ['chauffeurs', 'list', filterStatus, q],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => chauffeursApi.getAll(pageParam, filterStatus, q),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-
-  const chauffeurs = data?.data || [];
-
-  const loadMore = () => {
-    if (data && page < data.last_page) {
-      setPage(page + 1);
-    }
-  };
+  const chauffeurs = data?.pages.flatMap(page => page.data) ?? [];
+  const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
@@ -135,7 +140,7 @@ const ChauffeurListScreen = () => {
         <Text style={[styles.headerTitle, { color: theme.text }]}>Chauffeurs</Text>
         <View style={[styles.countBadge, { backgroundColor: theme.primary + '20' }]}>
           <Text style={[styles.countText, { color: theme.primary }]}>
-            {data?.total || 0}
+            {data?.pages[0].total || 0}
           </Text>
         </View>
         <TouchableOpacity
@@ -146,6 +151,10 @@ const ChauffeurListScreen = () => {
         </TouchableOpacity>
       </View>
 
+      <TextInput placeholder="Nom, téléphone ou permis" placeholderTextColor={theme.textMuted}
+        style={{ marginHorizontal: 16, padding: 12, color: theme.text, backgroundColor: theme.surface, borderRadius: 12 }}
+        value={search} onChangeText={setSearch} />
+      {error && <Text style={{ color: theme.error }} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
       <ScrollView 
         horizontal 
         showsHorizontalScrollIndicator={false} 
@@ -154,6 +163,7 @@ const ChauffeurListScreen = () => {
       >
         {[
         { label: 'Tous', value: undefined as StatutChauffeurEnum | undefined },
+        { label: 'Incomplets', value: 'incomplet' as const },
         { label: 'Disponibles', value: 'dispo' as StatutChauffeurEnum | undefined },
         { label: 'En course', value: 'en_course' as StatutChauffeurEnum | undefined },
         { label: 'En congé', value: 'conge' as StatutChauffeurEnum | undefined },
@@ -170,7 +180,6 @@ const ChauffeurListScreen = () => {
             ]}
             onPress={() => {
               setFilterStatus(btn.value);
-              setPage(1);
             }}
           >
             <Text style={[
@@ -236,7 +245,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  filterContainer: { maxHeight: 50 },
+  filterContainer: { flexGrow: 0, flexShrink: 0 },
   filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
   filterButton: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, marginRight: 8 },
   filterText: { fontSize: 12, fontWeight: '500' },

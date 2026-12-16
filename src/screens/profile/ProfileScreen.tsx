@@ -1,3 +1,4 @@
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
 // src/screens/profile/ProfileScreen.tsx
 import React from 'react';
 import {
@@ -24,12 +25,13 @@ type MenuItem = {
 
 const ProfileScreen = () => {
   const theme = useThemeColors();
+  const navigation = useNavigation<NavigationProp<{ ChangePassword: undefined }>>();
   const { user, logout } = useAuthStore();
   const { isDark, toggleTheme } = useThemeStore();
 
   const menuItems : MenuItem[] = [
     { icon: 'account-edit', label: 'Modifier profil', color: theme.primary },
-    { icon: 'shield-check', label: 'Sécurité', color: theme.success },
+    { icon: 'shield-check', label: 'Modifier mon mot de passe', color: theme.success },
     { icon: 'bell' as any, label: 'Paramètres notifications', color: theme.warning },
     { icon: 'help-circle', label: 'Aide & Support', color: theme.info },
     { icon: 'information', label: 'À propos', color: theme.secondary },
@@ -81,7 +83,8 @@ const ProfileScreen = () => {
       <View style={[styles.section, { backgroundColor: theme.surface }]}>
         {menuItems.map((item, index) => (
           <TouchableOpacity 
-            key={index} 
+            key={index}
+            onPress={item.icon === 'shield-check' ? () => navigation.navigate('ChangePassword') : undefined}
             style={[
               styles.menuItem, 
               index < menuItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.border }

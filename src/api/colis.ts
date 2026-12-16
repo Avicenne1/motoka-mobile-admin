@@ -1,57 +1,45 @@
-// src/api/colis.ts
-import { apiClient, handleApiError } from './client';
-import { Colis, PaginatedResponse } from '../types/models';
-import { AxiosError } from 'axios';
+import { pageOf, resource } from './response';
+import { apiClient } from './client';
+import type { Colis, PaginatedResponse } from '../types/models';
 
 export interface CreateColisRequest {
+  reference: string;
   nomExpediteur: string;
   TelephoneExpedit: string;
   nomDestinateur: string;
+  telephone_destinataire?: string;
   Description?: string;
-  Poids?: number;
-  prix: number;
-  devise?: string;
-  methode_calcul_prix?: 'fixe' | 'au_kg';
-  Idpassager?: number;
-  Idclient: number;
-  Idagence: number;
-  statut_enum?: 'en_attente' | 'en_transit' | 'livre' | 'annule';
-}
-
-export interface UpdateColisRequest {
-  nomExpediteur?: string;
-  TelephoneExpedit?: string;
-  nomDestinateur?: string;
-  Description?: string;
-  Poids?: number;
+  Poids: number;
   prix?: number;
-  statut_enum?: 'en_attente' | 'en_transit' | 'livre' | 'annule';
+  tarif_kg?: number;
+  devise: 'CDF' | 'USD';
+  methode_calcul_prix: 'manuel' | 'poids';
+  Idpassager?: number;
+  Idcource?: number;
+  Idagence: number;
+  Idsuccursale?: number;
 }
 
 export const colisApi = {
-  getAll: async (page = 1, agenceId?: number): Promise<PaginatedResponse<Colis>> => {
-    const params: Record<string, number | string> = { page };
-    if (agenceId) params.Idagence = agenceId;
+  async getAll(page = 1, Idagence?: number, code?: string, statut?: string, course?: number) {
+    const params = { page, Idagence, code: code || undefined, statut: statut || undefined,
+      pour_course: course, libre: course ? 1 : undefined };
     const response = await apiClient.get<PaginatedResponse<Colis>>('/colis', { params });
-    return response.data;
+    return pageOf(response.data);
   },
-
-  getById: async (id: number): Promise<Colis> => {
-    const response = await apiClient.get<Colis>(`/colis/${id}`);
-    return response.data;
+  async getById(id: number) {
+    return resource((await apiClient.get<Colis>(`/colis/${id}`)).data);
   },
-
-  create: async (data: CreateColisRequest): Promise<Colis> => {
-    const response = await apiClient.post<Colis>('/colis', data);
-    return response.data;
+  async create(data: CreateColisRequest) {
+    return (await apiClient.post<{ data: Colis; otp: string }>('/colis', data)).data;
   },
-
-  update: async (id: number, data: UpdateColisRequest): Promise<Colis> => {
-    const response = await apiClient.put<Colis>(`/colis/${id}`, data);
-    return response.data;
+  async renew(id: number) {
+    return (await apiClient.post<{ otp: string }>(`/colis/${id}/code`)).data.otp;
   },
-
-  delete: async (id: number): Promise<void> => {
+  async update(id: number, data: { statut_enum: 'livre'; otp_saisi: string } | { statut_enum: 'recupere' }) {
+    return resource((await apiClient.put<Colis>(`/colis/${id}`, data)).data);
+  },
+  async delete(id: number) {
     await apiClient.delete(`/colis/${id}`);
   },
 };

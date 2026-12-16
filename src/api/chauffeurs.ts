@@ -1,5 +1,6 @@
+import { pageOf } from './response';
 import { apiClient, handleApiError } from './client';
-import { Chauffeur,ChauffeurUser, PaginatedResponse, ChauffeurDetail, SalaireChauffeur, Course, StatutChauffeurEnum } from '../types/models';
+import { ModePaiementEnum, Chauffeur, ChauffeurUser, PaginatedResponse, SalaireChauffeur, Course, StatutChauffeurEnum } from '../types/models';
 import { AxiosError } from 'axios';
 
 
@@ -11,6 +12,7 @@ export interface CreateChauffeurRequest {
   password: string;
   password_confirmation: string;
   Idagence?: number;
+  Idsuccursale?: number;
 }
 
 export interface UpdateChauffeurRequest {
@@ -20,34 +22,50 @@ export interface UpdateChauffeurRequest {
   numeroPermis?: string;
   salaireBase?: number;
   commission?: number;
-  statut?: StatutChauffeurEnum;
+  DateValidite?: string;
   Idagence?: number;
 }
 
 export interface CreateChauffeurResponse {
   message: string;
-  user: any;
+  user: ChauffeurUser;
   email: string;
-  temp_password: string;
 }
 
 export const chauffeursApi = {
-  getAll: async (page = 1, statut?: StatutChauffeurEnum): Promise<PaginatedResponse<ChauffeurUser>> => {
+  getAll: async (page = 1, statut?: StatutChauffeurEnum | 'incomplet', q?: string, Idagence?: number): Promise<PaginatedResponse<ChauffeurUser>> => {
     try {
-      let url = `admin/chauffeurs?page=${page}`;
-      if (statut) url += `&statut=${statut}`;
-      const response = await apiClient.get<PaginatedResponse<ChauffeurUser>>(url);
-      
-      return response.data;
+      const response = await apiClient.get('/admin/chauffeurs', { params: { page, statut, q, Idagence } });
+      return pageOf(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
   },
 
-  getMonProfil: async (): Promise<Chauffeur> => {
+  async available(Idagence: number, Idsuccursale?: number | null) {
+    type Option = Pick<Chauffeur, 'Idchauffeur' | 'nomChauffeur' | 'telephone'>;
+    const options: Option[] = [];
+    let page = 1;
+    while (true) {
+      const response = await apiClient.get<PaginatedResponse<Option>>('/chauffeurs/disponibles', {
+        params: { Idagence, Idsuccursale, page },
+      });
+      const result = pageOf(response.data);
+      options.push(...result.data);
+      if (page >= result.last_page) return options;
+      page++;
+    }
+  },
+
+  async saveMine(existing: boolean, data: Pick<UpdateChauffeurRequest, 'numeroPermis' | 'DateValidite' | 'telephone' | 'adresse'>) {
+    if (existing) await apiClient.put('/chauffeur/profile', data);
+    else await apiClient.post('/chauffeur/complete-profile', data);
+  },
+
+  getMonProfil: async (): Promise<Chauffeur | null> => {
     try {
-      const response = await apiClient.get<Chauffeur>('/chauffeurs/mon-profil');
-      return response.data;
+      const response = await apiClient.get<{ chauffeur: Chauffeur | null }>('/chauffeur/profile');
+      return response.data.chauffeur;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -78,10 +96,10 @@ export const chauffeursApi = {
     }
   },
 
-  update: async (id: number, data: UpdateChauffeurRequest): Promise<Chauffeur> => {
+  update: async (id: number, data: UpdateChauffeurRequest): Promise<ChauffeurUser> => {
     try {
-      const response = await apiClient.put<Chauffeur>(`/admin/chauffeurs/${id}`, data);
-      return response.data;
+      const response = await apiClient.put<{ user: ChauffeurUser }>(`/admin/chauffeurs/${id}`, data);
+      return response.data.user;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -95,18 +113,28 @@ export const chauffeursApi = {
     }
   },
 
-  updateStatus: async (id: number, statut: StatutChauffeurEnum): Promise<Chauffeur> => {
+  updateStatus: async (id: number, statut: StatutChauffeurEnum): Promise<ChauffeurUser> => {
     try {
-      const response = await apiClient.put<Chauffeur>(`/chauffeurs/${id}`, { statut });
-      return response.data;
+      const response = await apiClient.put<{ user: ChauffeurUser }>(`/admin/chauffeurs/${id}`, { statut_Enum: statut });
+      return response.data.user;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
   },
 
+  mySalaries: async () =>
+    (await apiClient.get<{ data: SalaireChauffeur[] }>('/chauffeur/salaires')).data.data,
+
+  prepareSalary: async (id: number, input: { Mois: number; Annee: number; Primes: string; Deduction: string; revision?: number }) =>
+    (await apiClient.post<{ data: SalaireChauffeur }>(`/admin/chauffeurs/${id}/salaires`, input)).data.data,
+
+  paySalary: async (id: number, slip: SalaireChauffeur, mode: ModePaiementEnum) =>
+    (await apiClient.post<{ data: SalaireChauffeur }>(`/admin/chauffeurs/${id}/salaires/${slip.IdSalaireChauffeur}/payer`,
+      { revision: slip.revision, mode_paiement: mode })).data.data,
+
   getSalaires: async (chauffeurId: number): Promise<SalaireChauffeur[]> => {
     try {
-      const response = await apiClient.get<{ data: SalaireChauffeur[] }>(`/chauffeurs/${chauffeurId}/salaires`);
+      const response = await apiClient.get<{ data: SalaireChauffeur[] }>(`/admin/chauffeurs/${chauffeurId}/salaires`);
       return response.data.data;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
@@ -115,7 +143,7 @@ export const chauffeursApi = {
 
   getCourses: async (chauffeurId: number): Promise<Course[]> => {
     try {
-      const response = await apiClient.get<{ data: Course[] }>(`/chauffeurs/${chauffeurId}/courses`);
+      const response = await apiClient.get<{ data: Course[] }>(`/admin/chauffeurs/${chauffeurId}/courses`);
       return response.data.data;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));

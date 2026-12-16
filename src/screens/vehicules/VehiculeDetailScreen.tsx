@@ -1,3 +1,9 @@
+import MaintenanceForm from './MaintenanceForm';
+import { Alert } from 'react-native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { can } from '../../navigation/access';
+import { useAuthStore } from '../../stores/authStore';
+import { Action } from '../users/shared';
 // src/screens/vehicules/VehiculeDetailScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -41,7 +47,8 @@ const VehiculeDetailScreen = () => {
   const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeDetail'>>();
   const { vehiculeId } = route.params as { vehiculeId: number };
 
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<VehiculeStackParamList>>();
+  const manage = useAuthStore(s => can(s.role, 'VehiculeForm'));
   const queryClient = useQueryClient();
   
   //const { vehiculeId } = route.params as { vehiculeId: number };
@@ -53,13 +60,13 @@ const VehiculeDetailScreen = () => {
     queryFn: () => vehiculesApi.getById(vehiculeId),
   });
 
-  const { data: maintenances } = useQuery({
+  const { data: maintenances, error: maintenancesError, isLoading: maintenancesLoading } = useQuery({
     queryKey: ['vehicule-maintenances', vehiculeId],
     queryFn: () => vehiculesApi.getMaintenances(vehiculeId),
     enabled: activeTab === 'maintenance',
   });
 
-  const { data: alertes } = useQuery({
+  const { data: alertes, error: alertesError, isLoading: alertesLoading } = useQuery({
     queryKey: ['vehicule-alertes', vehiculeId],
     queryFn: () => vehiculesApi.getAlertes(vehiculeId),
     enabled: activeTab === 'alertes',
@@ -68,9 +75,19 @@ const VehiculeDetailScreen = () => {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutVehiculeEnum }) =>
       vehiculesApi.updateStatus(id, status),
+    onError: e => Alert.alert('Statut inchangé', e.message),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicule', vehiculeId] });
       queryClient.invalidateQueries({ queryKey: ['vehicules'] });
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => vehiculesApi.delete(vehiculeId),
+    onError: e => Alert.alert('Suppression impossible', e.message),
+    onSuccess: () => {
+      navigation.goBack();
+      for (const key of ['vehicules', 'agences', 'abonnements']) void queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
 
@@ -97,7 +114,7 @@ const VehiculeDetailScreen = () => {
 
   const typeIcons : Record<string, IconName>= {
     taxi: 'taxi',
-    bus: 'bus',
+    bus: 'bus', minibus: 'bus',
     camion: 'truck-delivery',
     moto: 'motorbike',
   };
@@ -175,7 +192,21 @@ const VehiculeDetailScreen = () => {
             />
           </View>
         </View>
-        {/* Bouton d'actions*/}
+        <View style={{ paddingHorizontal: 16, gap: 8 }}>
+          <Text style={{ color: theme.text }}>{[vehicule.agence?.nom, vehicule.succursale?.nom, vehicule.proprietaire?.nomChauffeur].filter(Boolean).join(' · ')}</Text>
+          {Object.entries(vehicule.dates_importantes).map(([key, date]) => {
+            const days = date ? (Date.parse(date + 'T23:59:59') - Date.now()) / 86400000 : -1;
+            return days <= 30 && <Text key={key} style={{ color: days < 0 ? theme.error : theme.warning }}>
+              {key === 'expiration_assurance' ? 'Assurance' : 'Visite technique'} · {days < 0 ? 'Document expiré ou absent' : 'À renouveler avant le ' + date}
+            </Text>;
+          })}
+          {manage && <Action label="Modifier le véhicule" onPress={() => navigation.navigate('VehiculeForm', { vehicule })} />}
+          {manage && vehicule.statut !== 'en_mission' && <Action danger label="Supprimer" disabled={remove.isPending}
+            onPress={() => Alert.alert('Supprimer ce véhicule ?', vehicule.immatriculation, [
+              { text: 'Annuler', style: 'cancel' }, { text: 'Supprimer', style: 'destructive', onPress: () => remove.mutate() },
+            ])} />}
+        </View>
+        {manage && vehicule.statut !== 'en_mission' && (
         <View
           style={[
             styles.section,
@@ -195,13 +226,12 @@ const VehiculeDetailScreen = () => {
             {(
               [
                 'disponible',
-                'en_mission',
                 'maintenance',
                 'hors_service',
               ] as StatutVehiculeEnum[]
             ).map((status) => (
               <TouchableOpacity
-                key={status}
+                key={status} disabled={statusMutation.isPending || vehicule.statut === status}
                 style={[
                   styles.statusActionButton,
                   {
@@ -223,8 +253,7 @@ const VehiculeDetailScreen = () => {
               </TouchableOpacity>
             ))}
           </View>
-        </View>
-        
+        </View>)}
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
           {(['info', 'maintenance', 'alertes'] as const).map((tab) => (
@@ -394,8 +423,14 @@ const VehiculeDetailScreen = () => {
 
         {activeTab === 'maintenance' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique entretiens</Text>
-            {maintenances && maintenances.length > 0 ? (
+            {manage && (vehicule.statut === 'en_mission'
+              ? <Text style={{ color: theme.text }}>Saisie disponible après la mission.</Text>
+              : <MaintenanceForm vehicle={vehicule} />)}
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique des entretiens</Text>
+            {maintenances && maintenances.length > 0 && <Text style={{ color: theme.text }}>
+              Coût total · {(maintenances.reduce((sum, m) => sum + Math.round(Number(m.CoutMaintenance) * 100), 0) / 100).toLocaleString('fr-FR')} FC
+            </Text>}
+            {maintenancesLoading ? <ActivityIndicator /> : maintenancesError ? <Text style={{ color: theme.error }}>{maintenancesError.message}</Text> : maintenances && maintenances.length > 0 ? (
               maintenances.map((m) => (
                 <View key={m.IdMaintenance} style={[styles.maintenanceItem, { borderBottomColor: theme.border }]}>
                   <View style={styles.maintenanceHeader}>
@@ -409,9 +444,11 @@ const VehiculeDetailScreen = () => {
                       </Text>
                     </View>
                     <Text style={[styles.maintenanceCost, { color: theme.success }]}>
-                      {m.CoutMaintenance.toLocaleString()} FC
+                      {Number(m.CoutMaintenance).toLocaleString('fr-FR')} FC
                     </Text>
                   </View>
+                  {m.depense && <Text style={{ color: theme.textSecondary }}>Dépense n° {m.depense.IdDepense}</Text>}
+                  {!!m.prochain_km && <Text style={{ color: theme.text }}>Prochain entretien à {m.prochain_km.toLocaleString('fr-FR')} km</Text>}
                   <Text style={[styles.maintenanceDesc, { color: theme.textSecondary }]}>{m.Description}</Text>
                   <Text style={[styles.maintenanceKm, { color: theme.textMuted }]}>
                     <MaterialCommunityIcons name="gauge" size={12} /> {m.Kilometrage.toLocaleString()} km
@@ -427,7 +464,7 @@ const VehiculeDetailScreen = () => {
         {activeTab === 'alertes' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Alertes maintenance</Text>
-            {alertes && alertes.length > 0 ? (
+            {alertesLoading ? <ActivityIndicator /> : alertesError ? <Text style={{ color: theme.error }}>{alertesError.message}</Text> : alertes && alertes.length > 0 ? (
               alertes.map((a) => (
                 <View key={a.IdAlertemaintenance} style={[styles.alerteItem, { backgroundColor: theme.error + '10', borderColor: theme.error + '30' }]}>
                   <View style={styles.alerteHeader}>
@@ -439,7 +476,7 @@ const VehiculeDetailScreen = () => {
                     Seuil: {a.seuil_valeur} km
                   </Text>
                   <Text style={[styles.alerteDate, { color: theme.textMuted }]}>
-                    {new Date(a.date_alerte).toLocaleDateString('fr-FR')}
+                    {a.date_alerte ? new Date(a.date_alerte).toLocaleDateString('fr-FR') : 'Rappel automatique'}
                   </Text>
                 </View>
               ))

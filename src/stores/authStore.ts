@@ -1,90 +1,100 @@
-// src/stores/authStore.ts
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User } from '../types/models';
+import axios from 'axios';
+import type { User, RoleEnum } from '../types/models';
 import { authApi } from '../api/auth';
+import { apiClient, setBearer } from '../api/client';
+import { clearAuthData, getAuthToken, saveAuthToken } from '../utils/tokenManager';
+import { handleApiError } from '../utils/apiError';
 
 interface AuthState {
   user: User | null;
+  role: RoleEnum | null;
   token: string | null;
-  role: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  restoring: boolean;
+  restoreError: string | null;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  clearSession: () => Promise<void>;
   restoreSession: () => Promise<void>;
   clearError: () => void;
-  setUser: (user: User) => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
-      user: null,
-      token: null,
-      role: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
+const empty = { user: null, role: null, token: null, isAuthenticated: false, error: null };
+function session(user: User, token: string) {
+  if (!token || !user?.id || !user.role_enum) throw new Error('Réponse de connexion incomplète.');
+  return { user, role: user.role_enum, token, isAuthenticated: true };
+}
 
-      login: async (email: string, password: string) => {
-        set({ isLoading: true, error: null });
-        try {
-          const response = await authApi.login({ email, password });
-          set({
-            user: response.user,
-            token: response.token,
-            role: response.role,
-            isAuthenticated: true,
-            isLoading: false,
-          });
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : 'Erreur de connexion',
-            isLoading: false,
-          });
-          throw error;
-        }
-      },
-
-      logout: async () => {
-        try {
-          await authApi.logout();
-        } catch (error) {
-          console.error('Logout API error:', error);
-        }
-        set({
-          user: null,
-          token: null,
-          role: null,
-          isAuthenticated: false,
-          error: null,
-        });
-      },
-
-      restoreSession: async () => {
-        try {
-          const user = await authApi.me();
-          set({ user, isAuthenticated: true, role: user.role_enum });
-        } catch {
-          set({ user: null, token: null, role: null, isAuthenticated: false });
-        }
-      },
-
-      clearError: () => set({ error: null }),
-      setUser: (user: User) => set({ user }),
-    }),
-    {
-      name: 'auth-storage',
-      storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({
-        user: state.user,
-        token: state.token,
-        role: state.role,
-        isAuthenticated: state.isAuthenticated,
-      }),
+export const useAuthStore = create<AuthState>((set, get) => ({
+  ...empty, isLoading: false, restoring: true, restoreError: null,
+  clearError: () => set({ error: null }),
+  login: async (email, password) => {
+    if (get().isLoading) return;
+    set({ isLoading: true, error: null });
+    try {
+      const { user, token } = await authApi.login({ email, password });
+      const account = session(user, token);
+      await saveAuthToken(token);
+      setBearer(token);
+      set(account);
+    } catch (error) {
+      set({ error: handleApiError(error) });
+      throw error;
+    } finally {
+      set({ isLoading: false });
     }
-  )
-);
+  },
+  restoreSession: async () => {
+    if (get().isLoading) return;
+    set({ restoring: true, isLoading: true, restoreError: null });
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const account = session(await authApi.me(token), token);
+      setBearer(token);
+      set(account);
+    } catch (error) {
+      if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+        await get().clearSession();
+      } else {
+        set({ restoreError: handleApiError(error) });
+      }
+    } finally {
+      set({ restoring: false, isLoading: false });
+    }
+  },
+  clearSession: async () => {
+    setBearer(null);
+    set({ ...empty, restoreError: null, isLoading: true });
+    try {
+      await clearAuthData();
+    } catch {
+      set({ error: 'Impossible de supprimer la session enregistrée.' });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+  logout: async () => {
+    if (get().isLoading) return;
+    set({ isLoading: true });
+    try {
+      await authApi.logout();
+    } catch {
+      // La déconnexion locale reste possible hors connexion.
+    } finally {
+      await get().clearSession();
+    }
+  },
+}));
+
+apiClient.interceptors.response.use(undefined, async error => {
+  const { token, clearSession } = useAuthStore.getState();
+  if (token && error.response?.status === 401 && error.config?.url !== '/logout'
+      && error.config?.headers?.Authorization === 'Bearer ' + token) {
+    await clearSession();
+  }
+  throw error;
+});

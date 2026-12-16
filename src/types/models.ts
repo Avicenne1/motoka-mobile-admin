@@ -1,9 +1,6 @@
 // src/types/models.ts
 // Types basés sur le schéma SQL Motoka
 
-import { AxiosError } from "axios";
-import { handleApiError } from "../utils/apiError";
-import { apiClient } from "../api/client";
 
 export type RoleEnum = 'superAdmin' | 'adminAgence' | 'adminSuccursale' | 'dispatcher' | 'chauffeur' | 'client';
 
@@ -12,12 +9,12 @@ export type StatutAgenceEnum = 'actif' | 'suspendu' | 'ferme';
 export type StatutVehiculeEnum = 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
 export type StatutCourseEnum = 'en_attente' | 'en_cours' | 'termine' | 'annulee';
 export type StatutChauffeurEnum = 'dispo' | 'en_course' | 'conge' | 'suspendu';
-export type TypeVehiculeEnum = 'taxi' | 'bus' | 'camion' | 'moto';
+export type TypeVehiculeEnum = 'minibus' | 'taxi' | 'bus' | 'camion' | 'moto';
 export type TypeClientEnum = 'particulier' | 'entreprise' | 'revendeur';
 export type CanalEnum = 'sms' | 'whatsapp' | 'email' | 'push';
 export type StatutNotificationEnum = 'envoye' | 'echoue' | 'en_attente';
 export type ModePaiementEnum = 'especes' | 'carte_bancaire' | 'm_pesa' | 'orange_money' | 'airtel_money';
-export type TypeTransactionEnum = 'course' | 'colis' | 'salaire' | 'depense';
+export type TypeTransactionEnum = 'course' | 'colis' | 'abonnements' | 'autre';
 
 export interface User {
   id: number;
@@ -40,7 +37,7 @@ export interface CreateAdminAgenceRequest {
   password: string;
   password_confirmation: string;
   telephone: string;
-  agence_id: number;
+  Idagence: number;
 }
 
 export interface CreateAdminAgenceResponse {
@@ -48,17 +45,7 @@ export interface CreateAdminAgenceResponse {
   user: User;
 }
 
-export const agencesApi = {
-  // ...
-  createAdminAgence: async (data: CreateAdminAgenceRequest): Promise<CreateAdminAgenceResponse> => {
-    try {
-      const response = await apiClient.post<CreateAdminAgenceResponse>('/admin/users/admin-agence', data);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
-    }
-  },
-};
+
   
 
 export interface Agence {
@@ -101,7 +88,12 @@ export interface Vehicule {
   Idagence?: number ;
   created_at: string;
   updated_at: string;
-  Idchauffeur?: string | null
+  Idchauffeur?: number | null;
+  agence_id?: number;
+  succursale_id?: number | null;
+  commission_fixe_course?: string | null;
+  proprietaire?: { nomChauffeur: string } | null;
+  succursale?: { nom: string } | null;
   proprietaire_type: string;
 }
 
@@ -141,6 +133,7 @@ export interface Chauffeur {
   photo?: string | null;
   DateValidite?: string | null;
   statut_Enum: StatutChauffeurEnum;
+  type_contrat?: 'salarie' | 'adherent';
   salaireBase?: number | null;
   DateEmbauche?: string | null;
   commission?: number | null;
@@ -154,6 +147,9 @@ export interface Chauffeur {
 }
 
 export interface ChauffeurUser {
+  est_actif?: boolean;
+  agence?: { nom: string };
+  succursale?: { nom: string };
   id: number;
   name: string;
   prenom?: string;
@@ -166,6 +162,7 @@ export interface ChauffeurUser {
 }
 
 export interface Course {
+  poids_total?: number | null;
   Idcource: number;              
   nomCourse: string;
 
@@ -250,14 +247,18 @@ export interface Abonnement {
   nomAgence: string;
   slug: string;
   description: string;
-  prix_mensuel: number;
-  prix_annuel: number;
+  prix_mensuel: string;
+  prix_annuel: string;
+  max_vehicules: number;
+  max_succursales: number;
+  max_utilisateurs: number;
   devise: string;
   created_at: string;
   updated_at: string;
 }
 
 export interface AgenceDetail extends Agence {
+  administrateurs: Pick<User, 'id' | 'name' | 'email'>[];
   abonnement?: Abonnement;
   admin_agence?: User;
   succursales_count?: number;
@@ -286,7 +287,9 @@ export interface Maintenance {
   Date_maintenance: string;
   Kilometrage: number;
   Type_Enum: 'vidange' | 'pneus' | 'freins' | 'moteur' | 'electrique' | 'autres';
-  CoutMaintenance: number;
+  CoutMaintenance: string | number;
+  prochain_km?: number | null;
+  depense?: { IdDepense: number; Montant: string } | null;
   Description: string;
   Facture_url?: string;
   Idvehicule: number;
@@ -297,7 +300,7 @@ export interface AlerteMaintenance {
   type_alerte: string;
   seuil_valeur: number;
   message: string;
-  date_alerte: string;
+  date_alerte: string | null;
   Idvehicule: number;
 }
 
@@ -315,6 +318,9 @@ export interface TrackingGPS {
 }
 
 export interface CourseDetail extends Course {
+  passagers?: Passager[];
+  capacite_sieges?: number;
+  itinerary?: Itineraire | null;
   client?: Client;
   chauffeur?: Chauffeur;
   vehicule?: Vehicule;
@@ -332,17 +338,7 @@ export interface Client {
   typeClient_ENUM: TypeClientEnum;
 }
 
-export interface Colis {
-  Idcolis: number;
-  nomExpediteur: string;
-  TelephoneExpedit?: string;
-  nomDestinateur: string;
-  CodeColis: string;
-  Qr_code_Url?: string;
-  statut_enum: 'enregistre' | 'en_transit' | 'livre' | 'recupere';
-  Poids?: number;
-  Description?: string;
-}
+
 
 export interface Client {
   Idclient: number;
@@ -355,6 +351,16 @@ export interface Client {
 }
 
 export interface Colis {
+  telephone_destinataire?: string | null;
+  prix?: string | number | null;
+  devise?: string;
+  methode_calcul_prix?: 'manuel' | 'poids';
+  tarif_kg?: string | number | null;
+  Idpassager?: number | null;
+  passager?: Passager | null;
+  courses?: Course[];
+  livre_le?: string | null;
+  recupere_le?: string | null;
   Idcolis: number;
   nomExpediteur: string;
   TelephoneExpedit?: string;
@@ -362,7 +368,7 @@ export interface Colis {
   CodeColis: string;
   Qr_code_Url?: string;
   statut_enum: 'enregistre' | 'en_transit' | 'livre' | 'recupere';
-  Poids?: number;
+  Poids?: number | string;
   Description?: string;
 }
 
@@ -376,23 +382,40 @@ export interface ChauffeurDetail extends Chauffeur {
 
 export interface SalaireChauffeur {
   IdSalaireChauffeur: number;
+  revision: number;
+  mode_paiement?: ModePaiementEnum | null;
+  depense?: { IdDepense: number } | null;
   Mois: number;
   Annee: number;
-  Montant_base: number;
-  Commission: number;
-  Primes: number;
-  Deduction: number;
-  Montant_total: number;
+  Montant_base: number | string;
+  Commission: number | string;
+  Primes: number | string;
+  Deduction: number | string;
+  Montant_total: number | string;
   Statut_Salaire_ENUM: 'en_attente' | 'paye';
   Date_paiement?: string;
   nbre_courses: number;
-  revenu_course: number;
+  revenu_course: number | string;
 }
 
-export interface Depense {
+export interface LedgerEntry {
+  devise: string;
+  mode_paiement_Enum?: ModePaiementEnum | null;
+  Idsuccursale?: number | null;
+  Idagence: number;
+  agence?: { nom: string } | null;
+  succursale?: { nom: string } | null;
+  saisi_par?: number | null;
+  annule_le?: string | null;
+  motif_annulation?: string | null;
+}
+
+export interface Depense extends LedgerEntry {
+  IdSalaireChauffeur?: number | null;
+  IdMaintenance?: number | null;
   IdDepense: number;
   Libelle: string;
-  Montant: number;
+  Montant: number | string;
   typeDepense_ENUM: 'carburant' | 'salaire' | 'maintenance' | 'assurance' | 'taxe' | 'autre';
   Date_Depense: string;
   justificatif_url?: string;
@@ -401,6 +424,12 @@ export interface Depense {
 
 
 export interface Succursale {
+  agence?: Pick<Agence, 'Idagence' | 'nom'>;
+  manager?: Pick<User, 'id' | 'name'> | null;
+  users?: Pick<User, 'id' | 'name' | 'role_enum'>[];
+  vehicules?: { Idvehicule: number; immatriculation: string; statut_enum: string }[];
+  courses_count?: number;
+  courses?: { Idcource: number; nomCourse: string; statut_enum: string }[];
   Idsuccursale: number;
   Idagence: number;
   nom: string;
@@ -413,20 +442,22 @@ export interface Succursale {
 }
 
 export interface Itineraire {
-  id: number;
+  agence?: { nom: string };
+  branch_depart?: { nom: string; ville: string } | null;
+  branch_arrivee?: { nom: string; ville: string } | null;
+  courses_count: number;
   nom: string;
   adresse_depart: string;
-  latitude_depart: number;
-  longitude_depart: number;
+  latitude_depart: number | string | null;
+  longitude_depart: number | string | null;
   adresse_arrivee: string;
-  latitude_arrivee: number;
-  longitude_arrivee: number;
-  distance_km_estimee: number;
-  prix_estime: number;
-  prix_base_passager: number;
+  latitude_arrivee: number | string | null;
+  longitude_arrivee: number | string | null;
+  distance_km_estimee: number | string | null;
+  prix_estime: number | string | null;
+  prix_base_passager: number | string | null;
   Idagence: number;
   Idsuccursale?: number | null;
-  type_course: "passager" | "colis" | "mixte";
   Iditinerary: number;
   Idsuccursale_depart?: number | null;
   Idsuccursale_arrivee?: number | null;
@@ -437,7 +468,10 @@ export interface Passager {
   nomPassager: string;
   telephone?: string;
   nombre_sieges: number;
-  tarif_paye: number;
+  tarif_paye: number | string;
+  tarif_unitaire: string | number | null;
+  billet: string | null;
+  annule_le: string | null;
   devise: string;
   Idcource: number;
   Idagence: number;
@@ -464,19 +498,14 @@ export interface CreateCourseRequest {
   statut_enum?: StatutCourseEnum;
 }
 
-export interface TransactionFinance {
+export interface TransactionFinance extends LedgerEntry {
   IdTransactionFinance: number;
-  montant: number;
-  devise: string;
-  mode_paiement_Enum: 'especes' | 'mobile_money' | 'banque' | 'virement';  // ← corrigé
-  Type_Transaction_Enum?: TypeTransactionEnum;  // course | colis | salaire | depense
-  reference_paiement?: string;
-  description?: string;
+  montant: number | string;
+  Type_Transaction_Enum: TypeTransactionEnum;
+  reference_paiement?: string | null;
+  description?: string | null;
   Date_Paiement: string;
-  Idcource?: number;
-  Idagence: number;
+  Idcource?: number | null;
   Idchauffeur?: number | null;
-  Idsuccursale?: number | null;
-  type_course: "passager" | "colis" | "mixte";
-  Iditinerary: number;
+  course?: { nomCourse: string; frais_fret: number | string } | null;
 }

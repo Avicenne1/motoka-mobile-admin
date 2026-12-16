@@ -1,15 +1,22 @@
-// src/utils/apiError.ts
-import { AxiosError } from 'axios';
+import axios from 'axios';
 
-export const handleApiError = (error: AxiosError): string => {
-  if (error.response) {
-    if (error.response.data && (error.response.data as any).message) {
-      return (error.response.data as any).message;
-    }
-    return 'Erreur serveur';
-  } else if (error.request) {
-    return 'Impossible de contacter le serveur';
-  } else {
-    return 'Erreur inconnue';
-  }
+type Failure = { message?: string; errors?: Record<string, string[]> };
+const messages: Record<number, string> = {
+  401: 'Session expirée. Reconnectez-vous.',
+  403: 'Accès refusé.',
+  404: 'Ressource introuvable.',
+  422: 'Vérifiez les champs du formulaire.',
+  429: 'Trop de demandes. Réessayez plus tard.',
 };
+
+export function handleApiError(error: unknown): string {
+  if (!axios.isAxiosError<Failure>(error)) {
+    return error instanceof Error ? error.message : 'Erreur inattendue.';
+  }
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'Le serveur met trop de temps à répondre.';
+  if (!error.response) return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
+  const { status, data } = error.response;
+  if (status >= 500) return 'Erreur du serveur. Réessayez plus tard.';
+  const field = Object.values(data?.errors ?? {})[0]?.[0];
+  return field || data?.message || messages[status] || 'Échec de la requête.';
+}

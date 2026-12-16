@@ -1,5 +1,5 @@
 // src/screens/succursales/SuccursaleDetailScreen.tsx
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -32,22 +32,29 @@ const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value:
   );
 };
 
+import { can } from '../../navigation/access';
+import { useAuthStore } from '../../stores/authStore';
+
 const SuccursaleDetailScreen = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   const route = useRoute<RouteProp<SuccursaleStackParamList, 'SuccursaleDetail'>>();
   const navigation = useNavigation<NativeStackNavigationProp<SuccursaleStackParamList>>();
   const queryClient = useQueryClient();
   const { succursaleId } = route.params;
 
-  const { data: succursale, isLoading } = useQuery({
+  const { data: succursale, isLoading, error, refetch } = useQuery({
     queryKey: ['succursale', succursaleId],
     queryFn: () => succursalesApi.getById(succursaleId),
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => succursalesApi.delete(succursaleId),
+    onError: failure => Alert.alert('Suppression impossible', failure.message),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['succursales'] });
+      queryClient.invalidateQueries({ queryKey: ['abonnements', 'agence', succursale?.Idagence] });
+      queryClient.invalidateQueries({ queryKey: ['agence', succursale?.Idagence] });
       navigation.goBack();
     },
   });
@@ -79,7 +86,8 @@ const SuccursaleDetailScreen = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
         <MaterialCommunityIcons name="alert-circle" size={64} color={theme.textMuted} />
-        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Succursale non trouvee</Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{error?.message ?? 'Succursale introuvable'}</Text>
+        <TouchableOpacity onPress={() => refetch()}><Text style={{ color: theme.primary }}>Réessayer</Text></TouchableOpacity>
       </View>
     );
   }
@@ -108,12 +116,27 @@ const SuccursaleDetailScreen = () => {
             <MaterialCommunityIcons name="card-account-details" size={18} color={theme.primary} /> Informations
           </Text>
           <InfoRow icon="map-marker" label="Adresse" value={succursale.adresse || 'N/A'} />
-          <InfoRow icon="phone" label="Telephone" value={succursale.telephone || 'N/A'} />
-          <InfoRow icon="account" label="Manager ID" value={succursale.Idmanager?.toString() || 'Non assigne'} />
-          <InfoRow icon="domain" label="Agence ID" value={succursale.Idagence.toString()} />
+          <InfoRow icon="phone" label="Téléphone" value={succursale.telephone || 'N/A'} />
+          <InfoRow icon="account" label="Responsable" value={succursale.manager?.name ?? 'Non affecté'} />
+          <InfoRow icon="domain" label="Agence" value={succursale.agence?.nom ?? 'Non renseignée'} />
         </View>
-
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Personnel administratif ({succursale.users?.filter(u => u.role_enum !== 'chauffeur').length ?? 0})</Text>
+          {succursale.users?.filter(u => u.role_enum !== 'chauffeur').map(person => <InfoRow key={person.id} icon="account" label={person.role_enum} value={person.name} />)}
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Chauffeurs ({succursale.users?.filter(u => u.role_enum === 'chauffeur').length ?? 0})</Text>
+          {succursale.users?.filter(u => u.role_enum === 'chauffeur').map(driver =>
+            <InfoRow key={driver.id} icon="steering" label="Chauffeur" value={driver.name} />)}
+        </View>
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Véhicules ({succursale.vehicules?.length ?? 0})</Text>
+          {succursale.vehicules?.map(v => <InfoRow key={v.Idvehicule} icon="truck" label={v.statut_enum} value={v.immatriculation} />)}
+        </View>
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Courses ({succursale.courses_count ?? 0})</Text>
+          {(succursale.courses_count ?? 0) > 10 && <Text style={{ color: theme.textMuted }}>10 dernières courses</Text>}
+          {succursale.courses?.map(c => <InfoRow key={c.Idcource} icon="routes" label={c.statut_enum} value={c.nomCourse} />)}
+        </View>
+        {can(role, 'SuccursaleForm') && <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             <MaterialCommunityIcons name="cog" size={18} color={theme.primary} /> Actions
           </Text>
@@ -127,13 +150,14 @@ const SuccursaleDetailScreen = () => {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: theme.error + '20' }]}
+              disabled={deleteMutation.isPending}
               onPress={handleDelete}
             >
               <MaterialCommunityIcons name="delete" size={24} color={theme.error} />
               <Text style={[styles.actionLabel, { color: theme.error }]}>Supprimer</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </View>}
       </ScrollView>
     </View>
   );

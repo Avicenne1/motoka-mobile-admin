@@ -1,3 +1,5 @@
+import { can } from '../../navigation/access';
+import { useAuthStore } from '../../stores/authStore';
 // src/screens/courses/CourseListScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -12,7 +14,7 @@ import {
   TextInput,
   ScrollView,
 } from 'react-native';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { coursesApi } from '../../api/courses';
 import { Course, StatutCourseEnum } from '../../types/models';
@@ -71,7 +73,7 @@ const CourseItem = ({
       </View>
       <View style={styles.itemFooter}>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="cash" size={12} /> {course.PrixReel?.toLocaleString() || 'N/A'} FCFA
+          <MaterialCommunityIcons name="cash" size={12} /> {course.PrixReel?.toLocaleString() || 'N/A'} CDF
         </Text>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="map-marker-distance" size={12} /> {course.Distance_Km || 'N/A'} km
@@ -82,88 +84,18 @@ const CourseItem = ({
 };
 
 const CourseListScreen = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
-  const queryClient = useQueryClient();
   const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
-  const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newCourse, setNewCourse] = useState<{
-    nomCourse: string;
-    client_id: string;
-    departureTime: string;
-    passengers: string;
-    Idagence: string;
-    Idvehicule: string;
-    Idchauffeur: string;
-    PrixReel: string;
-    AdresseDepart: string;
-    AdresseArrive: string;
-    PrixEstime: string;
-    statut_enum: StatutCourseEnum;   
-  }>({
-    nomCourse: '',
-    client_id: '',
-    departureTime: '',
-    passengers: '',
-    Idagence: '',
-    Idvehicule: '',
-    Idchauffeur: '',
-    PrixReel: '',
-    AdresseDepart:'',
-    AdresseArrive:'',
-    PrixEstime: '',
-    statut_enum: 'en_attente',       
+  const { data, error, isLoading, isRefetching, refetch, hasNextPage, fetchNextPage, isFetching } = useInfiniteQuery({
+    queryKey: ['courses', 'list', filterStatus],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam, filterStatus),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-
-
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['courses', page, filterStatus],
-    queryFn: () => coursesApi.getAll(page, filterStatus),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: coursesApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] });
-      setNewCourse({
-        nomCourse: '',
-        client_id: '',
-        departureTime: '',
-        passengers: '',
-        Idagence: '',
-        Idvehicule: '',
-        Idchauffeur: '',
-        PrixReel: '',
-        AdresseDepart: '',
-        AdresseArrive: '',
-        PrixEstime: '',
-        statut_enum: 'en_attente'
-      }
-      );
-    },
-  });
-
-  const courses = data?.data || [];
-
-  const loadMore = () => {
-    if (data && page < data.last_page) {
-      setPage(page + 1);
-    }
-  };
-
-  const handleCreate = () => {
-    createMutation.mutate({
-      nomCourse: newCourse.nomCourse.trim(),
-      AdresseDepart: newCourse.AdresseDepart.trim(),
-      AdresseArrive: newCourse.AdresseArrive.trim(),
-      PrixEstime: parseFloat(newCourse.PrixEstime || '0'),
-      Idclient: parseInt(newCourse.client_id || '0'),
-      Idagence: newCourse.Idagence ? parseInt(newCourse.Idagence) : undefined,
-      Idvehicule: newCourse.Idvehicule ? parseInt(newCourse.Idvehicule) : undefined,
-      Idchauffeur: newCourse.Idchauffeur ? parseInt(newCourse.Idchauffeur) : undefined,
-    });
-  };
+  const courses = data?.pages.flatMap(page => page.data) ?? [];
+  const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
 
   const filterButtons: { label: string; value: StatutCourseEnum | undefined }[] = [
   { label: 'Toutes', value: undefined },
@@ -186,12 +118,12 @@ const CourseListScreen = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Courses</Text>
-        <TouchableOpacity 
+        {can(role, 'CourseForm') && <TouchableOpacity
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
           onPress={() => navigation.navigate('CourseForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
 
       <ScrollView 
@@ -212,7 +144,7 @@ const CourseListScreen = () => {
             ]}
             onPress={() => {
               setFilterStatus(btn.value);
-              setPage(1);
+
             }}
           >
             <Text style={[
@@ -225,6 +157,7 @@ const CourseListScreen = () => {
         ))}
       </ScrollView>
 
+      {error && <Text style={{ color: theme.error }} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
       {isLoading ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
@@ -240,7 +173,7 @@ const CourseListScreen = () => {
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={error ? null : renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
       )}

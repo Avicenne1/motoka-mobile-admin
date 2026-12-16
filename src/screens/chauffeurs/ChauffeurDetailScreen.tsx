@@ -1,3 +1,5 @@
+import Payroll from './Payroll';
+import { refreshAccounts } from '../users/shared';
 import React, { useState } from 'react';
 import {
   View,
@@ -65,13 +67,8 @@ const ChauffeurDetailScreen = () => {
     queryFn: () => chauffeursApi.getById(chauffeurId),
   });
 
-  const { data: salaires } = useQuery({
-    queryKey: ['chauffeur-salaires', chauffeurId],
-    queryFn: () => chauffeursApi.getSalaires(chauffeurId),
-    enabled: activeTab === 'salaires',
-  });
 
-  const { data: courses } = useQuery({
+  const { data: courses, isLoading: coursesLoading, error: coursesError } = useQuery({
     queryKey: ['chauffeur-courses', chauffeurId],
     queryFn: () => chauffeursApi.getCourses(chauffeurId),
     enabled: activeTab === 'courses',
@@ -80,6 +77,7 @@ const ChauffeurDetailScreen = () => {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutChauffeurEnum }) =>
       chauffeursApi.updateStatus(id, status),
+    onError: e => Alert.alert('Opération impossible', e.message),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['chauffeur', chauffeurId] });
       queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
@@ -89,8 +87,9 @@ const ChauffeurDetailScreen = () => {
 
   const deleteMutation = useMutation({
     mutationFn: () => chauffeursApi.delete(chauffeurId),
+    onError: e => Alert.alert('Opération impossible', e.message),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
+      refreshAccounts(queryClient);
       navigation.goBack();
     },
   });
@@ -168,10 +167,7 @@ const ChauffeurDetailScreen = () => {
 
             <TouchableOpacity
               style={[styles.completeButton, { backgroundColor: theme.primary }]}
-              onPress={() =>{
-                console.log('Compléter profil', user?.id)
-                //navigation.navigate('ChauffeurForm', {userId: user?.id
-              }}
+              onPress={() => navigation.navigate('ChauffeurForm', { chauffeur: chauffeurData })}
             >
               <MaterialCommunityIcons name="account-edit" size={20} color="#fff" />
               <Text style={styles.completeButtonText}>Compléter le profil</Text>
@@ -209,7 +205,7 @@ const ChauffeurDetailScreen = () => {
             </View>
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
-              onPress={() => setStatusModalVisible(true)}
+              disabled={profil.statut_Enum === 'en_course'} onPress={() => setStatusModalVisible(true)}
             >
               <StatusBadge status={profil.statut_Enum} />
             </TouchableOpacity>
@@ -219,29 +215,14 @@ const ChauffeurDetailScreen = () => {
           <View style={styles.kpiGrid}>
             <KpiCard icon="routes" value={String(profil.NbreCourse || 0)} label="Courses" color={theme.primary} />
             <KpiCard icon="star" value={String(profil.NoteMoyenne || 'N/A')} label="Note" color={theme.warning} />
-            <KpiCard icon="cash" value={`${(profil.revenu || 0).toLocaleString()} FCFA`} label="Revenus" color={theme.success} />
+            <KpiCard icon="cash" value={`${(profil.revenu || 0).toLocaleString()}`} label="Revenus" color={theme.success} />
             <KpiCard icon="percent" value={`${profil.commission || 0}%`} label="Commission" color={theme.info} />
           </View>
         </View>
 
-        {/* Agence Info
-        {profil?.agence && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              <MaterialCommunityIcons name="office-building" size={16} color={theme.primary} /> Agence
-            </Text>
-            <View style={[styles.agenceCard, { backgroundColor: theme.surfaceVariant }]}>
-              <View style={[styles.agenceIcon, { backgroundColor: theme.primary + '20' }]}>
-                <MaterialCommunityIcons name="office-building" size={20} color={theme.primary} />
-              </View>
-              <View style={styles.agenceInfo}>
-                <Text style={[styles.agenceName, { color: theme.text }]}>{profil.agence.nom}</Text>
-                <Text style={[styles.agenceEmail, { color: theme.textSecondary }]}>{profil.agence.email}</Text>
-              </View>
-            </View>
-          </View>
-        )}
-         */}
+        {user?.agence && <Text style={{ color: theme.text, marginHorizontal: 16 }}>
+          {[user.agence.nom, user.succursale?.nom].filter(Boolean).join(' · ')}
+        </Text>}
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
           {(['profil', 'courses', 'salaires'] as const).map((tab) => (
@@ -287,41 +268,22 @@ const ChauffeurDetailScreen = () => {
             <InfoRow icon="card-account-details" label="Numéro permis" value={profil.numeroPermis || 'N/A'} />
             <InfoRow icon="calendar-check" label="Date validité permis" value={profil.DateValidite ? new Date(profil.DateValidite).toLocaleDateString('fr-FR') : 'N/A'} />
             <InfoRow icon="calendar" label="Date d'embauche" value={profil.DateEmbauche ? new Date(profil.DateEmbauche).toLocaleDateString('fr-FR') : 'N/A'} />
-            <InfoRow icon="cash" label="Salaire base" value={profil.salaireBase ? `${profil.salaireBase.toLocaleString()} FCFA` : 'N/A'} />
+            <InfoRow icon="cash" label="Salaire base" value={profil.salaireBase ? `${profil.salaireBase.toLocaleString()}` : 'N/A'} />
             <InfoRow icon="percent" label="Commission" value={`${profil.commission || 0}%`} />
 
-            <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 20 }]}>Documents</Text>
-            <TouchableOpacity style={[styles.docButton, { backgroundColor: theme.primary + '15' }]}>
-              <MaterialCommunityIcons name="file-document" size={20} color={theme.primary} />
-              <Text style={[styles.docText, { color: theme.primary }]}>Voir le permis de conduire</Text>
-            </TouchableOpacity>
-            {profil.Url_Permis && (
-              <TouchableOpacity style={[styles.docButton, { backgroundColor: theme.info + '15' }]}>
-                <MaterialCommunityIcons name="camera" size={20} color={theme.info} />
-                <Text style={[styles.docText, { color: theme.info }]}>Voir la photo</Text>
-              </TouchableOpacity>
-            )}
+            {profil.DateValidite && Date.parse(profil.DateValidite.slice(0, 10) + 'T23:59:59') < Date.now() &&
+              <Text style={{ color: theme.error }}>Permis expiré</Text>}
           </View>
         )}
 
         {activeTab === 'courses' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique des courses</Text>
-            {courses && courses.length > 0 ? (
+            {coursesLoading ? <ActivityIndicator /> : coursesError ? <Text style={{ color: theme.error }}>{coursesError.message}</Text> : courses && courses.length > 0 ? (
               courses.map((course) => (
-                <TouchableOpacity
-                  key={course.Idcource}
+                <View key={course.Idcource}
                   style={[styles.courseItem, { borderBottomColor: theme.border }]}
-                  onPress={() => {
-              
-                    // Navigation vers CourseDetail si dans le même stack, sinon alert
-                   // try {
-                   //   navigation.navigate('CourseDetail', { courseId: course.Idcource });
-                   // } catch {
-                      // Si pas dans le même stack, afficher un résumé
-                  //  }
-                  }}
-                >
+                  >
                   <View style={styles.courseHeader}>
                     <View style={[styles.courseIcon, { backgroundColor: theme.primary + '20' }]}>
                       <MaterialCommunityIcons name="map-marker-path" size={16} color={theme.primary} />
@@ -343,7 +305,7 @@ const ChauffeurDetailScreen = () => {
                     }]} />
                     <Text style={[styles.courseStatusText, { color: theme.textSecondary }]}>{course.statut_enum}</Text>
                   </View>
-                </TouchableOpacity>
+                </View>
               ))
             ) : (
               <Text style={[styles.emptyTabText, { color: theme.textMuted }]}>Aucune course enregistrée</Text>
@@ -351,57 +313,7 @@ const ChauffeurDetailScreen = () => {
           </View>
         )}
 
-        {activeTab === 'salaires' && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique des salaires</Text>
-            {salaires && salaires.length > 0 ? (
-              salaires.map((salaire) => (
-                <View key={salaire.IdSalaireChauffeur} style={[styles.salaireItem, { backgroundColor: salaire.Statut_Salaire_ENUM === 'paye' ? theme.success + '10' : theme.warning + '10' }]}>
-                  <View style={styles.salaireHeader}>
-                    <View style={[styles.salaireIcon, { backgroundColor: salaire.Statut_Salaire_ENUM === 'paye' ? theme.success + '20' : theme.warning + '20' }]}>
-                      <MaterialCommunityIcons name="cash" size={20} color={salaire.Statut_Salaire_ENUM === 'paye' ? theme.success : theme.warning} />
-                    </View>
-                    <View style={styles.salaireInfo}>
-                      <Text style={[styles.salaireMois, { color: theme.text }]}>
-                        {salaire.Mois}/{salaire.Annee}
-                      </Text>
-                      <Text style={[styles.salaireStatut, { color: salaire.Statut_Salaire_ENUM === 'paye' ? theme.success : theme.warning }]}>
-                        {salaire.Statut_Salaire_ENUM === 'paye' ? 'Payé' : 'En attente'}
-                      </Text>
-                    </View>
-                    <Text style={[styles.salaireTotal, { color: theme.text }]}>
-                      {salaire.Montant_total?.toLocaleString() || '0'} FCFA
-                    </Text>
-                  </View>
-                  <View style={styles.salaireDetails}>
-                    <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="cash" size={12} /> Base: {salaire.Montant_base?.toLocaleString() || '0'} FCFA
-                    </Text>
-                    <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="plus-circle" size={12} /> Commission: {salaire.Commission?.toLocaleString() || '0'} FCFA
-                    </Text>
-                    <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="gift" size={12} /> Primes: {salaire.Primes?.toLocaleString() || '0'} FCFA
-                    </Text>
-                    <Text style={[styles.salaireDetail, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="minus-circle" size={12} /> Déduction: {salaire.Deduction?.toLocaleString() || '0'} FCFA
-                    </Text>
-                    <Text style={[styles.salaireDetail, { color: theme.textMuted }]}>
-                      <MaterialCommunityIcons name="routes" size={12} /> {salaire.nbre_courses || 0} courses • Revenu: {salaire.revenu_course?.toLocaleString() || '0'} FCFA
-                    </Text>
-                    {salaire.Date_paiement && (
-                      <Text style={[styles.salaireDetail, { color: theme.textMuted }]}>
-                        <MaterialCommunityIcons name="calendar-check" size={12} /> Payé le {new Date(salaire.Date_paiement).toLocaleDateString('fr-FR')}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              ))
-            ) : (
-              <Text style={[styles.emptyTabText, { color: theme.textMuted }]}>Aucun salaire enregistré</Text>
-            )}
-          </View>
-        )}
+        {activeTab === 'salaires' && <Payroll accountId={chauffeurId} employee={profil?.type_contrat === 'salarie'} />}
       </ScrollView>
 
       {/* Status Modal */}
@@ -414,7 +326,7 @@ const ChauffeurDetailScreen = () => {
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Changer le statut</Text>
-            {(['dispo', 'en_course', 'conge', 'suspendu'] as StatutChauffeurEnum[]).map((status) => (
+            {(['dispo', 'conge', 'suspendu'] as StatutChauffeurEnum[]).map((status) => (
               <TouchableOpacity
                 key={status}
                 style={[styles.statusOption, { borderBottomColor: theme.border }]}
@@ -497,15 +409,6 @@ const styles = StyleSheet.create({
   coursePrice: { fontSize: 14, fontWeight: '700' },
   courseStatus: { flexDirection: 'row', alignItems: 'center', marginTop: 6, marginLeft: 42 },
   courseStatusText: { fontSize: 12, marginLeft: 6 },
-  salaireItem: { padding: 12, borderRadius: 10, marginBottom: 8 },
-  salaireHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  salaireIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
-  salaireInfo: { flex: 1 },
-  salaireMois: { fontSize: 14, fontWeight: '600' },
-  salaireStatut: { fontSize: 12, marginTop: 2 },
-  salaireTotal: { fontSize: 16, fontWeight: 'bold' },
-  salaireDetails: { marginLeft: 46 },
-  salaireDetail: { fontSize: 12, marginBottom: 2 },
   emptyTabText: { textAlign: 'center', padding: 30, fontStyle: 'italic' },
   emptyText: { fontSize: 16, marginTop: 16 },
   // Styles actions

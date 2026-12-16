@@ -1,49 +1,27 @@
-// src/api/depenses.ts
-import { apiClient, handleApiError } from './client';
-import { Depense, PaginatedResponse } from '../types/models';
-import { AxiosError } from 'axios';
+import { apiClient } from './client';
+import { pageOf, resource } from './response';
+import type { Depense, PaginatedResponse } from '../types/models';
+import type { FinanceFilters, FinanceInput } from './transactions';
 
-export interface CreateDepenseRequest {
+export interface CreateDepenseRequest extends FinanceInput {
   Libelle: string;
-  Montant: number;
-  typeDepense_ENUM: 'carburant' | 'salaire' | 'maintenance' | 'assurance' | 'taxe' | 'autre';
+  Montant: string;
+  typeDepense_ENUM: Depense['typeDepense_ENUM'];
   Date_Depense: string;
-  justificatif_url?: string;
-  Idagence: number;
-}
-
-export interface UpdateDepenseRequest {
-  Libelle?: string;
-  Montant?: number;
-  typeDepense_ENUM?: 'carburant' | 'salaire' | 'maintenance' | 'assurance' | 'taxe' | 'autre';
-  Date_Depense?: string;
-  justificatif_url?: string;
 }
 
 export const depensesApi = {
-  getAll: async (page = 1, agenceId?: number): Promise<PaginatedResponse<Depense>> => {
-    const params: Record<string, number | string> = { page };
-    if (agenceId) params.Idagence = agenceId;
-    const response = await apiClient.get<PaginatedResponse<Depense>>('/depenses', { params });
-    return response.data;
+  async getAll(page = 1, filters: FinanceFilters | number = {}) {
+    const params = typeof filters === 'number' ? { page, Idagence: filters } : { page, ...filters };
+    return pageOf((await apiClient.get<PaginatedResponse<Depense>>('/depenses', { params })).data);
   },
-
-  getById: async (id: number): Promise<Depense> => {
-    const response = await apiClient.get<Depense>(`/depenses/${id}`);
-    return response.data;
+  async getById(id: number) {
+    return resource((await apiClient.get<Depense>(`/depenses/${id}`)).data);
   },
-
-  create: async (data: CreateDepenseRequest): Promise<Depense> => {
-    const response = await apiClient.post<Depense>('/depenses', data);
-    return response.data;
+  async create(data: CreateDepenseRequest) {
+    return resource((await apiClient.post<Depense>('/depenses', data)).data);
   },
-
-  update: async (id: number, data: UpdateDepenseRequest): Promise<Depense> => {
-    const response = await apiClient.put<Depense>(`/depenses/${id}`, data);
-    return response.data;
-  },
-
-  delete: async (id: number): Promise<void> => {
-    await apiClient.delete(`/depenses/${id}`);
+  async cancel(id: number, motif_annulation: string) {
+    await apiClient.post(`/depenses/${id}/annuler`, { motif_annulation });
   },
 };

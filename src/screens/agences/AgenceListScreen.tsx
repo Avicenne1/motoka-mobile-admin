@@ -9,11 +9,10 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Modal,
   TextInput,
   ScrollView,
 } from 'react-native';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { agencesApi } from '../../api/agences';
 import { Agence } from '../../types/models';
@@ -89,54 +88,27 @@ const AgenceItem = ({
 const AgenceListScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<AgenceStackParamList>>();
   const theme = useThemeColors();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  
-  const [newAgence, setNewAgence] = useState({
-    nom: '',
-    email: '',
-    telephone: '',
-    adresse: '',
-  });
-
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['agences', page, filterStatus],
-    queryFn: () => agencesApi.getAll(page, filterStatus),
-  });
-
-  //const agences = data || [];
-  // Si ton backend renvoie { data: Agence[], last_page: number, ... }
-  //const agences: Agence[] = data?.data ?? [];
-  // Typage explicite
-  //const agences: Agence[] = Array.isArray(data) ? data : (data?.data ?? []);
-  const [agences, setAgences] = useState<Agence[]>([]);
-
+  const [filterStatus, setFilterStatus] = useState<string>();
+  const [plan, setPlan] = useState<string>();
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
   useEffect(() => {
-    if (data?.data) {
-      if (page === 1) {
-        // Nouveau filtre ou reset → on remplace
-        setAgences(data.data);
-      } else {
-        // Scroll infini → on merge
-        setAgences((prev) => {
-          const merged = [...prev, ...data.data];
-          return merged.filter(
-            (agence, index, self) =>
-              index === self.findIndex((a) => a.Idagence === agence.Idagence)
-          );
-        });
-      }
-    }
-  }, [data, page, filterStatus]);
+    const timer = setTimeout(() => setTerm(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-
+  const { data, isLoading, isRefetching, refetch, error, isFetching, hasNextPage,
+    fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: ['agences', 'liste', filterStatus, term, plan],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => agencesApi.getAll(pageParam, filterStatus, term, plan),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
+  });
+  const agences = data?.pages.flatMap(page => page.data) ?? [];
   const loadMore = () => {
-    if (data && page < data.last_page) {
-      setPage(page + 1);
-    }
+    if (!isFetching && hasNextPage && !error) void fetchNextPage();
   };
-  
+
   const filterButtons = [
     { label: 'Toutes', value: undefined },
     { label: 'Actives', value: 'actif' },
@@ -156,7 +128,7 @@ const AgenceListScreen = () => {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Agences</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>Agences ({data?.pages[0]?.total ?? '…'})</Text>
         <TouchableOpacity 
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
           onPress={() => navigation.navigate('AgenceForm')}
@@ -165,7 +137,32 @@ const AgenceListScreen = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView 
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <TextInput
+        accessibilityLabel="Rechercher une agence"
+        placeholder="Nom, e-mail ou téléphone"
+        placeholderTextColor={theme.textMuted}
+        value={search} onChangeText={setSearch} maxLength={100}
+        style={{ flex: 1, color: theme.text, backgroundColor: theme.surface, padding: 12, margin: 12, borderRadius: 12 }}
+      />
+      {!!search && <TouchableOpacity accessibilityLabel="Effacer la recherche"
+        onPress={() => { setSearch(''); setTerm(''); }} style={{ padding: 12 }}>
+        <MaterialCommunityIcons name="close-circle" size={22} color={theme.textMuted} />
+      </TouchableOpacity>}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+        {['', 'starter', 'business', 'enterprise'].map(value => (
+          <TouchableOpacity key={value} onPress={() => setPlan(value || undefined)} style={{ paddingVertical: 8 }}>
+            <Text style={{ color: (plan ?? '') === value ? theme.primary : theme.textSecondary, fontWeight: '600' }}>
+              {value ? value[0].toUpperCase() + value.slice(1) : 'Tous les plans'}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {error && <TouchableOpacity onPress={() => hasNextPage ? fetchNextPage() : refetch()}>
+        <Text style={{ color: theme.error, padding: 12 }}>{error.message} · Réessayer</Text>
+      </TouchableOpacity>}
+      <ScrollView
         horizontal 
         showsHorizontalScrollIndicator={false} 
         style={[styles.filterContainer, {minHeight: 60}]}
@@ -183,8 +180,6 @@ const AgenceListScreen = () => {
             ]}
             onPress={() => {
               setFilterStatus(btn.value);
-              setPage(1);
-              setAgences([]);
             }}
           >
             <Text style={[
@@ -217,7 +212,8 @@ const AgenceListScreen = () => {
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={error ? null : renderEmpty}
+          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={theme.primary} /> : null}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
       )}

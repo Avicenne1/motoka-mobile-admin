@@ -19,7 +19,6 @@ import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from '../../navigation/AppNavigator';
 import { agencesApi } from '../../api/agences';
 import { transactionsApi } from '../../api/transactions';
-import { depensesApi } from '../../api/depenses';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Course, Agence, Vehicule, ChauffeurUser } from '../../types/models';
 
@@ -108,41 +107,27 @@ const DashboardScreen = () => {
     queryFn: () => coursesApi.getAll(1),
   });
    
-  const { data: transactions } = useQuery({
-    queryKey: ['transactions'],
-    queryFn: () => transactionsApi.getAll(1),
+  const { data: report } = useQuery({
+    queryKey: ['finance', 'report', 'agencies', {}],
+    queryFn: () => transactionsApi.report(),
   });
+  const revenus = report ? Object.entries(report).map(([currency, row]) =>
+    row.recettes.toLocaleString('fr-FR') + ' ' + currency).join('\n') || '0 CDF' : '—';
 
-  const { data: depenses } = useQuery({
-    queryKey: ['depenses'],
-    queryFn: () => depensesApi.getAll(1),
-  });
-
-  const revenus = React.useMemo(() => {
-    if (!(transactions as any)?.data){
-      return '0 FC';
-    } 
-    const total = (transactions as any).data.reduce((sum: number, t: any) => sum + (t.montant || 0), 0);
-    return `${total.toLocaleString('fr-FR')} FC`;
-  }, [transactions]);
-   
   const alertes = React.useMemo(() => {
     let count = 0;
     const vehiculesData = (vehicules as any)?.data;
-    const depensesData = (depenses as any)?.data;
     if (vehiculesData) {
       count += vehiculesData.filter((v: any) => v.statut === 'maintenance' || v.statut === 'hors_service').length;
     }
-    if (depensesData) {
-      count += depensesData.length;
-    }
+
     return count.toString();
-  }, [vehicules, depenses]);
+  }, [vehicules]);
   const stats = {
-    agences: (agences as any)?.total?.toString() ?? '0',
-    vehicules: (vehicules as any)?.meta?.total?.toString() ?? '0',
-    courses: (courses as any)?.data?.total?.toString() ?? '0',
-    chauffeurs: (chauffeurs as any)?.data?.total?.toString() ?? '0',
+    agences: agences?.total?.toString() ?? '0',
+    vehicules: vehicules?.total?.toString() ?? '0',
+    courses: courses?.total?.toString() ?? '0',
+    chauffeurs: chauffeurs?.total?.toString() ?? '0',
     revenus: revenus,
     alertes: alertes,
   };
@@ -174,7 +159,7 @@ const DashboardScreen = () => {
       });
     }
 
-    const chauffeursData = (chauffeurs as any)?.data?.data;
+    const chauffeursData = chauffeurs?.data;
     if (chauffeursData) {
       chauffeursData.forEach((item: any) => {
         items.push({
@@ -186,7 +171,7 @@ const DashboardScreen = () => {
       });
     }
 
-    const coursesData = (courses as any)?.data?.data;
+    const coursesData = courses?.data;
     if (coursesData) {
       coursesData.forEach((item: any) => {
         items.push({
@@ -213,8 +198,7 @@ const DashboardScreen = () => {
     queryClient.invalidateQueries({ queryKey: ['vehicules'] });
     queryClient.invalidateQueries({ queryKey: ['chauffeurs'] });
     queryClient.invalidateQueries({ queryKey: ['courses'] });
-    queryClient.invalidateQueries({ queryKey: ['transactions'] });
-    queryClient.invalidateQueries({ queryKey: ['depenses'] });
+    queryClient.invalidateQueries({ queryKey: ['finance'] });
     setTimeout(() => setRefreshing(false), 1000);
   }, [queryClient]);
 
@@ -254,7 +238,7 @@ const DashboardScreen = () => {
         <StatCard title="Véhicules" value={stats.vehicules} icon="truck" color={theme.success} />
         <StatCard title="Courses" value={stats.courses} icon="map-marker-path" color={theme.info} />
         <StatCard title="Chauffeurs" value={stats.chauffeurs} icon="account-group" color={theme.warning} />
-        <StatCard title="Revenus" value={stats.revenus} icon="cash" color={theme.success} />
+        <StatCard title="Recettes" value={stats.revenus} icon="cash" color={theme.success} />
         <StatCard title="Alertes" value={stats.alertes} icon="alert-circle" color={theme.error} />
       </View>
 

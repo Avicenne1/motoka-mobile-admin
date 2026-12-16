@@ -1,3 +1,4 @@
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
   View,
@@ -42,7 +43,7 @@ const PlanBadge = ({ plan }: { plan: PlanEnum }) => {
 const AgenceDetailScreen = () => {
   const theme = useThemeColors();
   const route = useRoute<RouteProp<AgenceStackParamList, 'AgenceDetail'>>();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<AgenceStackParamList>>();
   const queryClient = useQueryClient();
   const { agenceId } = route.params as { agenceId: number };
    
@@ -53,15 +54,25 @@ const AgenceDetailScreen = () => {
     password: '',
     password_confirmation: '',
     telephone: '',
-    agence_id: agenceId,
+    Idagence: agenceId,
   });
 
-  const { data: agence, isLoading } = useQuery({
+  const { data: agence, isLoading, error, refetch } = useQuery({
     queryKey: ['agence', agenceId],
     queryFn: () => agencesApi.getById(agenceId),
   });
 
+  const deletion = useMutation({
+    mutationFn: () => agencesApi.delete(agenceId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['agences'] });
+      navigation.popToTop();
+    },
+    onError: error => Alert.alert('Suppression impossible', error.message),
+  });
+
   const statusMutation = useMutation({
+    onError: error => Alert.alert('Statut inchangé', error.message),
     mutationFn: ({ id, status }: { id: number; status: 'actif' | 'suspendu' | 'ferme' }) =>
       agencesApi.updateStatus(id, status),
     onSuccess: () => {
@@ -73,6 +84,8 @@ const AgenceDetailScreen = () => {
   const adminMutation = useMutation({
     mutationFn: agencesApi.createAdminAgence,
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['abonnements', 'agence', agenceId] });
       queryClient.invalidateQueries({ queryKey: ['agence', agenceId] });
       setAdminModalVisible(false);
       setNewAdmin({
@@ -81,7 +94,7 @@ const AgenceDetailScreen = () => {
         password: '',
         password_confirmation: '',
         telephone: '',
-        agence_id: agenceId,
+        Idagence: agenceId,
       });
     },
     onError: (error: any) => {
@@ -104,8 +117,12 @@ const AgenceDetailScreen = () => {
   };
 
   const handleCreateAdmin = () => {
-    console.log('CREATE ADMIN PAYLOAD:', JSON.stringify(newAdmin, null, 2));
-    adminMutation.mutate(newAdmin);
+    if (newAdmin.password.length < 6 || newAdmin.password !== newAdmin.password_confirmation) {
+      Alert.alert('Mot de passe', 'Saisissez deux mots de passe identiques de six caractères minimum.');
+      return;
+    }
+    adminMutation.mutate({ ...newAdmin, name: newAdmin.name.trim(), email: newAdmin.email.trim(),
+      telephone: newAdmin.telephone.trim() });
   };
 
   if (isLoading) {
@@ -120,7 +137,8 @@ const AgenceDetailScreen = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
         <MaterialCommunityIcons name="alert-circle" size={64} color={theme.textMuted} />
-        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Agence non trouvée</Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{error?.message ?? 'Agence non trouvée'}</Text>
+        <TouchableOpacity onPress={() => refetch()}><Text style={{ color: theme.primary }}>Réessayer</Text></TouchableOpacity>
       </View>
     );
   }
@@ -169,7 +187,31 @@ const AgenceDetailScreen = () => {
           <InfoRow icon="map-marker" label="Adresse" value={agence.adresse || 'N/A'} />
         </View>
 
-         {/* Actions */}
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Activité et abonnement</Text>
+          <InfoRow icon="office-building" label="Succursales" value={String(agence.succursales_count ?? 0)} />
+          <InfoRow icon="account-group" label="Chauffeurs" value={String(agence.chauffeurs_count ?? 0)} />
+          <InfoRow icon="truck" label="Véhicules" value={String(agence.vehicules_count ?? 0)} />
+          <InfoRow icon="routes" label="Courses" value={String(agence.courses_count ?? 0)} />
+          <InfoRow icon="calendar" label="Expiration" value={agence.ExpirationDate?.slice(0, 10) || 'Non définie'} />
+          <TouchableOpacity style={{ paddingVertical: 12 }} onPress={() => navigation.navigate('Abonnements', { agenceId })}>
+            <Text style={{ color: theme.primary, fontWeight: '600' }}>Quotas et renouvellement</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={{ paddingVertical: 12 }} onPress={() => navigation.navigate('AgenceForm', { agence })}>
+            <Text style={{ color: theme.primary, fontWeight: '600' }}>Modifier l’agence et la formule</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Administrateurs</Text>
+          {agence.administrateurs?.map(admin => (
+            <Text key={admin.id} style={{ color: theme.text, paddingBottom: 8 }}>{admin.name} · {admin.email}</Text>
+          ))}
+          {!agence.administrateurs?.length && <Text style={{ color: theme.textMuted }}>Aucun administrateur</Text>}
+          <TouchableOpacity style={{ paddingVertical: 12 }} onPress={() => setAdminModalVisible(true)}>
+            <Text style={{ color: theme.primary, fontWeight: '600' }}>Ajouter un administrateur</Text>
+          </TouchableOpacity>
+        </View>
+        {/* Actions */}
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             <MaterialCommunityIcons name="cog" size={18} color={theme.primary} /> Actions
@@ -180,24 +222,32 @@ const AgenceDetailScreen = () => {
               label="Activer"
               color={theme.success}
               onPress={() => handleStatusChange('actif')}
-              disabled={agence.statut_enum === 'actif'}
+              disabled={statusMutation.isPending || deletion.isPending || agence.statut_enum === 'actif'}
             />
             <ActionButton
               icon="pause-circle"
               label="Suspendre"
               color={theme.warning}
               onPress={() => handleStatusChange('suspendu')}
-              disabled={agence.statut_enum === 'suspendu'}
+              disabled={statusMutation.isPending || deletion.isPending || agence.statut_enum === 'suspendu'}
             />
             <ActionButton
               icon="close-circle"
               label="Fermer"
               color={theme.error}
               onPress={() => handleStatusChange('ferme')}
-              disabled={agence.statut_enum === 'ferme'}
+              disabled={statusMutation.isPending || deletion.isPending || agence.statut_enum === 'ferme'}
             />
           </View>
         </View>
+        <TouchableOpacity disabled={deletion.isPending || statusMutation.isPending}
+          style={{ padding: 20, alignItems: 'center' }}
+          onPress={() => Alert.alert('Supprimer cette agence ?', agence.nom + ' sera supprimée définitivement.', [
+            { text: 'Annuler', style: 'cancel' },
+            { text: 'Supprimer', style: 'destructive', onPress: () => deletion.mutate() },
+          ])}>
+          <Text style={{ color: theme.error }}>Supprimer l’agence</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Admin Modal */}
@@ -216,6 +266,7 @@ const AgenceDetailScreen = () => {
               </TouchableOpacity>
             </View>
 
+            <ScrollView keyboardShouldPersistTaps="handled">
             <Text style={[styles.label, { color: theme.textSecondary }]}>Nom *</Text>
             <TextInput
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
@@ -276,6 +327,7 @@ const AgenceDetailScreen = () => {
                 <Text style={styles.submitButtonText}>Créer l'admin</Text>
               )}
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>

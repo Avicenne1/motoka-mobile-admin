@@ -1,6 +1,7 @@
+import { pageOf, resource } from './response';
 // src/api/courses.ts
 import { apiClient, handleApiError } from './client';
-import { Course, PaginatedResponse } from '../types/models';
+import { Course, PaginatedResponse, Client, ModePaiementEnum } from '../types/models';
 import { AxiosError } from 'axios';
 import { CourseDetail, StatutCourseEnum } from '../types/models';
 
@@ -10,34 +11,47 @@ export interface CreateCourseRequest {
   AdresseArrive: string;
   PrixEstime: number;
 
-  Idclient: number;
-  Idchauffeur?: number;
+  Idclient?: number;
+  nomClient?: string;
+  telephoneClient?: string;
+  type_course: Course['type_course'];
+  Iditinerary?: number | null;
+  poids_total?: number | null;
+  mode_paiement?: ModePaiementEnum;
+  part_confirmee?: number;
+  appliquer_billets?: boolean;
+  appliquer_fret?: boolean;
+  Idchauffeur: number;
 
   Idagence?: number;
   Idsuccursale?: number;
-  Idvehicule?: number;
+  Idvehicule?: number | null;
 
-  departureTime?: string;
+  departureTime?: string | null;
   passengers?: number;
-  load?: string;
+  load?: string | null;
 
-  LatitudeDepart?: number;
-  LongitudeDepart?: number;
-  LatitudeArrivee?: number;
-  LongitudeArrive?: number;
-  Distance_Km?: number;
+  LatitudeDepart: number;
+  LongitudeDepart: number;
+  LatitudeArrivee: number;
+  LongitudeArrive: number;
+  Distance_Km: number;
   PrixReel?: number;
 
   statut_enum?: StatutCourseEnum;
 }
 
 export const coursesApi = {
+  async clients(Idagence: number) {
+    const response = await apiClient.get<{ data: Client[] }>('/courses/clients', { params: { Idagence } });
+    return response.data.data;
+  },
   getAll: async (page = 1, status?: string): Promise<PaginatedResponse<Course>> => {
     try {
       let url = `/courses?page=${page}`;
-      if (status) url += `&status=${status}`;
+      if (status) url += `&statut=${status}`;
       const response = await apiClient.get<PaginatedResponse<Course>>(url);
-      return response.data;
+      return pageOf(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -46,7 +60,7 @@ export const coursesApi = {
   create: async (data: CreateCourseRequest): Promise<Course> => {
     try {
       const response = await apiClient.post<Course>('/courses', data);
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -55,7 +69,7 @@ export const coursesApi = {
   update: async (id: number, data: Partial<CreateCourseRequest>): Promise<Course> => {
     try {
       const response = await apiClient.put<Course>(`/courses/${id}`, data);
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -72,7 +86,7 @@ export const coursesApi = {
   getById: async (id: number): Promise<CourseDetail> => {
     try {
       const response = await apiClient.get<CourseDetail>(`/courses/${id}`);
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -81,7 +95,7 @@ export const coursesApi = {
   updateStatus: async (id: number, statut_enum: StatutCourseEnum): Promise<Course> => {
     try {
       const response = await apiClient.put<Course>(`/courses/${id}`, { statut_enum });
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -90,7 +104,7 @@ export const coursesApi = {
   assignChauffeur: async (courseId: number, chauffeurId: number): Promise<Course> => {
     try {
       const response = await apiClient.put<Course>(`/courses/${courseId}`, { Idchauffeur: chauffeurId });
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -99,7 +113,7 @@ export const coursesApi = {
   assignVehicule: async (courseId: number, vehiculeId: number): Promise<Course> => {
     try {
       const response = await apiClient.put<Course>(`/courses/${courseId}`, { Idvehicule: vehiculeId });
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }

@@ -1,6 +1,7 @@
+import { pageOf, resource } from './response';
 // src/api/vehicules.ts
 import { apiClient, handleApiError } from './client';
-import { Vehicule, PaginatedResponse, TypeVehiculeEnum, VehiculeDetail, Maintenance, AlerteMaintenance, StatutVehiculeEnum, VehiculeRead} from '../types/models';
+import { Vehicule, PaginatedResponse, TypeVehiculeEnum, VehiculeDetail, Maintenance, AlerteMaintenance, StatutVehiculeEnum} from '../types/models';
 import { AxiosError } from 'axios';
 
 export interface CreateVehiculeRequest {
@@ -47,24 +48,38 @@ export interface UpdateVehiculeRequest {
   statut_enum?: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
 }
 
+export interface MaintenanceInput {
+  reference: string;
+  Date_maintenance: string;
+  Kilometrage: number;
+  Type_Enum: Maintenance['Type_Enum'];
+  CoutMaintenance: string;
+  Description?: string;
+  prochain_km?: number;
+}
+
 export const vehiculesApi = {
-  getAll: async (page = 1, status?: string): Promise<PaginatedResponse<Vehicule>> => {
+  async recordMaintenance(id: number, input: MaintenanceInput): Promise<Maintenance> {
+    const response = await apiClient.post<{ data: Maintenance }>(`/vehicules/${id}/maintenances`, input);
+    return response.data.data;
+  },
+
+  getAll: async (page = 1, status?: string, q?: string): Promise<PaginatedResponse<Vehicule>> => {
     try {
       
       const response = await apiClient.get<PaginatedResponse<Vehicule>>(`/vehicules`, {
-        params: { page, statut_enum: status },
+        params: { page, statut_enum: status, q: q || undefined },
       });
-      return response.data;
+      return pageOf(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
   },
 
-  getDisponibles: async (): Promise<VehiculeRead[]> => {
+  getDisponibles: async (Idagence?: number, Idsuccursale?: number | null): Promise<Vehicule[]> => {
     try {
-        const response = await apiClient.get('/vehicules/disponibles');
+        const response = await apiClient.get<{ data: Vehicule[] }>('/vehicules/disponibles', { params: { Idagence, Idsuccursale } });
 
-        console.log("Réponse complète :", JSON.stringify(response.data, null, 2));
 
         return response.data.data;
     } catch (error) {
@@ -75,7 +90,7 @@ export const vehiculesApi = {
   create: async (data: CreateVehiculeRequest): Promise<Vehicule> => {
     try {
       const response = await apiClient.post<Vehicule>('/vehicules', data);
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -84,7 +99,7 @@ export const vehiculesApi = {
   update: async (id: number, data: UpdateVehiculeRequest): Promise<Vehicule> => {
     try {
       const response = await apiClient.put<Vehicule>(`/vehicules/${id}`, data);
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -111,7 +126,7 @@ export const vehiculesApi = {
   updateStatus: async (id: number, statut_enum: StatutVehiculeEnum): Promise<Vehicule> => {
     try {
       const response = await apiClient.put<Vehicule>(`/vehicules/${id}`, { statut_enum });
-      return response.data;
+      return resource(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }

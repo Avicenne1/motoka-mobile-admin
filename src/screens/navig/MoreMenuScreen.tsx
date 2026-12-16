@@ -1,3 +1,4 @@
+import { can } from '../../navigation/access';
 import React from 'react';
 import {
   View,
@@ -17,16 +18,29 @@ interface MenuItem {
   label: string;
   description: string;
   color: string;
-  route: string;
+  route: 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
   badge?: number;
 }
 
 const MoreMenuScreen = () => {
   const theme = useThemeColors();
   const navigation = useNavigation();
-  const { user } = useAuthStore();
+  const { user, role } = useAuthStore();
 
-  const menuItems: MenuItem[] = [
+  const items: MenuItem[] = [
+    { icon: 'cash-multiple', label: 'Finances', description: 'Caisse, recettes et dépenses', color: theme.primary, route: 'Finance' },
+    { icon: 'package-variant', label: 'Colis', description: 'Enregistrement, suivi et remise', color: theme.primary, route: 'Parcels' },
+    { icon: 'map-marker-path', label: 'Itinéraires', description: 'Lignes, distances et tarifs', color: theme.primary, route: 'Itineraries' },
+    { icon: 'card-account-details', label: 'Mon dossier chauffeur', description: 'Permis et coordonnées', color: theme.primary, route: 'DriverProfile' },
+    { icon: 'cash', label: 'Mes salaires', description: 'Fiches de paie versées', color: theme.primary, route: 'MySalaries' },
+    {
+      icon: 'account-cog', label: 'Utilisateurs', description: 'Comptes, rôles et affectations',
+      color: theme.primary, route: 'Users',
+    },
+    {
+      icon: 'credit-card-outline', label: 'Abonnements', description: 'Formules, tarifs et quotas',
+      color: theme.primary, route: 'Abonnements',
+    },
     {
       icon: 'account-group',
       label: 'Chauffeurs',
@@ -35,12 +49,8 @@ const MoreMenuScreen = () => {
       route: 'Chauffeurs',
     },
     {
-      icon: 'bell',
-      label: 'Notifications',
-      description: 'Alertes et messages',
-      color: theme.warning,
-      route: 'Notifications',
-      badge: 3, // TODO: Remplacer par vraie donnée API
+      icon: 'office-building', label: 'Succursales', description: role === 'adminSuccursale' ? 'Consulter ma succursale' : 'Gérer les succursales',
+      color: theme.primary, route: 'Succursales',
     },
     {
       icon: 'account-circle',
@@ -51,26 +61,7 @@ const MoreMenuScreen = () => {
     },
   ];
 
-  const quickActions  = [
-    {
-      icon: 'file-document' as IconName,
-      label: 'Rapports',
-      color: theme.success,
-      route: 'Reports',
-    },
-    {
-      icon: 'cog' as IconName,
-      label: 'Paramètres',
-      color: theme.secondary,
-      route: 'Settings',
-    },
-    {
-      icon: 'help-circle' as IconName,
-      label: 'Support',
-      color: theme.info,
-      route: 'Support',
-    },
-  ];
+  const menuItems = items.filter(item => item.route === 'Profile' || can(role, item.route));
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -79,7 +70,7 @@ const MoreMenuScreen = () => {
         <View style={styles.headerLeft}>
           <Text style={[styles.headerTitle, { color: theme.text }]}>Plus</Text>
           <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-            {user?.role_enum === 'superAdmin' ? 'Super Administrateur' : 'Administrateur'}
+            {user?.role_enum === 'superAdmin' ? 'Super Administrateur' : role}
           </Text>
         </View>
         <View style={[styles.headerAvatar, { backgroundColor: theme.primary }]}>
@@ -127,30 +118,6 @@ const MoreMenuScreen = () => {
             </View>
           </TouchableOpacity>
         ))}
-      </View>
-
-      {/* Actions Rapides */}
-      <View style={[styles.section, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-          ACTIONS RAPIDES
-        </Text>
-        <View style={styles.quickActionsGrid}>
-          {quickActions.map((action, index) => (
-            <TouchableOpacity
-              key={index}
-              style={[styles.quickAction, { backgroundColor: theme.surfaceVariant }]}
-              onPress={() => {}}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.quickActionIcon, { backgroundColor: action.color + '20' }]}>
-                <MaterialCommunityIcons name={action.icon} size={24} color={action.color} />
-              </View>
-              <Text style={[styles.quickActionLabel, { color: theme.text }]}>
-                {action.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
       </View>
 
       {/* Info App */}

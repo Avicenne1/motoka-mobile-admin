@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { Action, ScopeFields } from '../users/shared';
+import { useAuthStore } from '../../stores/authStore';
+import React, { useState } from 'react';
 import {
-  View,
+  Alert, View,
   Text,
   StyleSheet,
   ScrollView,
@@ -14,7 +16,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CourseStackParamList } from '../../navigation/AppNavigator';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
-import { coursesApi } from '../../api/courses';
+import { coursesApi, type CreateCourseRequest } from '../../api/courses';
 import { vehiculesApi } from '../../api/vehicules';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { itinerariesApi } from '../../api/itineraries';
@@ -28,10 +30,25 @@ type CourseFormRouteProp = RouteProp<CourseStackParamList, 'CourseForm'>;
 type CourseFormNavProp = NativeStackNavigationProp<CourseStackParamList, 'CourseForm'>;
 
 
+const coordinates = [
+  ['LatitudeDepart', 'Latitude de départ', 90], ['LongitudeDepart', 'Longitude de départ', 180],
+  ['LatitudeArrivee', 'Latitude d’arrivée', 90], ['LongitudeArrive', 'Longitude d’arrivée', 180],
+] as const;
+const decimal = (value: string) => Number(value.trim().replace(',', '.'));
+function localTime(value?: string | null) {
+  if (!value) return '';
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 interface FormErrors {
+  [key: string]: string | undefined;
   nomCourse?: string;
   Idclient?: string;
   Idagence?: string;
+  AdresseDepart?: string;
+  AdresseArrive?: string;
+  Idchauffeur?: string;
   PrixReel?: string;
   Distance_Km?: string;
   PrixEstime?: string;
@@ -43,6 +60,7 @@ const CourseFormScreen = () => {
   const route = useRoute<CourseFormRouteProp>();
   const queryClient = useQueryClient();
 
+  const agency = useAuthStore(s => s.role === 'superAdmin' ? '' : String(s.user?.Idagence ?? ''));
   const editingCourse = route.params?.course as Course | undefined;
   const isEditing = !!editingCourse;
 
@@ -51,7 +69,7 @@ const CourseFormScreen = () => {
     type_course: (editingCourse?.type_course as 'passager' | 'colis' | 'mixte') || 'passager',
     Iditinerary: editingCourse?.Iditinerary ? String(editingCourse.Iditinerary) : '',
     Idclient: editingCourse?.Idclient ? String(editingCourse.Idclient) : '',
-    Idagence: editingCourse?.Idagence ? String(editingCourse.Idagence) : '',
+    Idagence: editingCourse?.Idagence ? String(editingCourse.Idagence) : agency,
     Idvehicule: editingCourse?.Idvehicule ? String(editingCourse.Idvehicule) : '',
     Idchauffeur: editingCourse?.Idchauffeur ? String(editingCourse.Idchauffeur) : '',
     AdresseDepart: editingCourse?.AdresseDepart || '',
@@ -61,58 +79,61 @@ const CourseFormScreen = () => {
     PrixEstime: editingCourse?.PrixEstime ? String(editingCourse.PrixEstime) : '',
     passengers: editingCourse?.passengers ? String(editingCourse.passengers) : '',
     statut_enum: editingCourse?.statut_enum ?? ('en_attente' as StatutCourseEnum), 
-    departureTime: editingCourse?.departureTime || '',
+    departureTime: localTime(editingCourse?.departureTime),
+    LatitudeDepart: String(editingCourse?.LatitudeDepart ?? ''),
+    LongitudeDepart: String(editingCourse?.LongitudeDepart ?? ''),
+    LatitudeArrivee: String(editingCourse?.LatitudeArrivee ?? ''),
+    LongitudeArrive: String(editingCourse?.LongitudeArrive ?? ''),
+    poids_total: String(editingCourse?.poids_total ?? ''),
+    nomClient: '', telephoneClient: '',
     load: editingCourse?.load || '',
   });
 
+  const [branch, setBranch] = useState(String(editingCourse?.Idsuccursale ?? ''));
+  const branchId = Number(branch) || undefined;
+  const clients = useQuery({
+    queryKey: ['course-clients', formData.Idagence], enabled: !!formData.Idagence,
+    queryFn: () => coursesApi.clients(Number(formData.Idagence)),
+  });
   const [errors, setErrors] = useState<FormErrors>({});
 
   // Fetch véhicules et chauffeurs disponibles
-  const { data: vehiculesData, isLoading: vehiculesLoading } = useQuery({
-    queryKey: ['vehicules-disponibles-form'],
-    queryFn: () => vehiculesApi.getDisponibles(),
+  const { data: vehiculesData, error: vehicleError, isLoading: vehiculesLoading } = useQuery({
+    queryKey: ['vehicules', 'available', Number(formData.Idagence), branchId],
+    queryFn: () => vehiculesApi.getDisponibles(Number(formData.Idagence), branchId),
+    enabled: !!formData.Idagence,
   });
 
- useEffect(() => {
-  if (vehiculesData) {
-    console.log("🚗 Véhicules disponibles JSON =", JSON.stringify(vehiculesData, null, 2));
-  }
-}, [vehiculesData]);
 
 
-  const { data: chauffeursData, isLoading: chauffeursLoading } = useQuery({
-    queryKey: ['chauffeurs-disponibles-form'],
-    queryFn: () => chauffeursApi.getAll(1),
+
+  const { data: chauffeursData, error: driverError, isLoading: chauffeursLoading } = useQuery({
+    queryKey: ['chauffeurs', 'available', Number(formData.Idagence), branchId],
+    queryFn: () => chauffeursApi.available(Number(formData.Idagence), branchId),
+    enabled: !!formData.Idagence,
   });
 
-  const { data: itinerairesData } = useQuery({
-    queryKey: ['itineraires-form'],
-    queryFn: () => itinerariesApi.getAll(1),
+  const { data: itinerairesData, error: lineError } = useQuery({
+    queryKey: ['itineraries', 'options', formData.Idagence, branchId], enabled: !!formData.Idagence,
+    queryFn: () => itinerariesApi.options(Number(formData.Idagence), branchId),
   });
 
   const vehiculeOptions = [
     { value: '', label: 'Aucun véhicule', icon: 'truck' as IconName },
     ...(Array.isArray(vehiculesData) ? vehiculesData.map(v => ({
-      value: String(v.Idvehicule),
+      value: String(v.id),
       label: `${v.immatriculation} - ${v.marque ?? ''} ${v.modele ?? ''}`,
       icon: 'truck' as IconName,
     })) : []),
   ];
 
   const chauffeurOptions = [
-    { value: '', label: 'Aucun chauffeur', icon: 'account-off' as IconName },
-    ...(Array.isArray(chauffeursData?.data) ? chauffeursData.data.map(c => ({
-      value: String(c.id),
-      label: c.name,
+    { value: '', label: 'Sélectionner un chauffeur', icon: 'account-off' as IconName },
+    ...(chauffeursData ? chauffeursData.map(c => ({
+      value: String(c.Idchauffeur),
+      label: c.nomChauffeur,
       icon: 'account' as IconName,
     })) : []),
-  ];
-
-  const statusOptions   = [
-    { value: 'en_attente', label: 'En attente', icon: 'clock-outline' as IconName},
-    { value: 'en_cours', label: 'En cours', icon: 'routes' as IconName },
-    { value: 'termine', label: 'Terminée', icon: 'check-circle' as IconName },
-    { value: 'annulee', label: 'Annulée', icon: 'close-circle' as IconName},
   ];
 
   const typeCourseOptions = [
@@ -121,10 +142,12 @@ const CourseFormScreen = () => {
     { value: 'mixte', label: 'Mixte', icon: 'account-group' as IconName },
   ];
 
+  const selected = itinerairesData?.find(it => String(it.Iditinerary) === formData.Iditinerary);
+  const perPerson = selected?.prix_base_passager;
   const itineraireOptions = [
     { value: '', label: 'Aucun itinéraire', icon: 'routes' as IconName },
-    ...(Array.isArray(itinerairesData?.data) ? itinerairesData.data.map((it: any) => ({
-      value: String(it.id),
+    ...(itinerairesData ? itinerairesData.map((it) => ({
+      value: String(it.Iditinerary),
       label: `${it.nom} (${it.adresse_depart} → ${it.adresse_arrivee})`,
       icon: 'map-marker-path' as IconName,
     })) : []),
@@ -137,33 +160,55 @@ const CourseFormScreen = () => {
     if (!formData.nomCourse.trim()) {
       newErrors.nomCourse = 'Le nom de la course est obligatoire';
     }
+    if (!formData.Idagence) newErrors.Idagence = 'Agence requise';
+    if (!formData.Idchauffeur) newErrors.Idchauffeur = 'Sélectionnez un chauffeur disponible';
     if (!formData.AdresseDepart.trim()) {
-      newErrors.Idagence = "L'adresse de départ est obligatoire";
+      newErrors.AdresseDepart = "L'adresse de départ est obligatoire";
     }
     if (!formData.AdresseArrive.trim()) {
-      newErrors.Idagence = "L'adresse d'arrivée est obligatoire";
+      newErrors.AdresseArrive = "L'adresse d'arrivée est obligatoire";
     }
-    if (!formData.PrixEstime.trim()) {
-      newErrors.PrixEstime = 'Le prix estimé est obligatoire';
-    } else if (isNaN(Number(formData.PrixEstime))) {
-      newErrors.PrixEstime = 'Le prix estimé doit être un nombre';
+    for (const [key, label, max] of coordinates) {
+      const value = decimal(formData[key]);
+      if (!formData[key].trim() || !Number.isFinite(value) || Math.abs(value) > max) newErrors[key] = label + ' entre -' + max + ' et ' + max;
     }
-
+    if (!Number.isFinite(decimal(formData.Distance_Km)) || decimal(formData.Distance_Km) < 0.01) newErrors.Distance_Km = 'Distance positive requise';
+    for (const key of ['PrixEstime', 'PrixReel'] as const) {
+      if ((key === 'PrixEstime' || formData[key]) && !/^\d+([.,]\d{1,2})?$/.test(formData[key])) newErrors[key] = 'Prix invalide';
+    }
+    if (formData.Idclient === 'new' && (!formData.nomClient.trim() || !formData.telephoneClient.trim())) newErrors.Idclient = 'Nom et téléphone requis';
+    if (formData.departureTime) {
+      const d = new Date(formData.departureTime.replace(' ', 'T'));
+      if (isNaN(d.getTime()) || localTime(d.toISOString()) !== formData.departureTime) newErrors.departureTime = 'Format attendu AAAA-MM-JJ HH:mm';
+    }
+    if (formData.passengers && !/^\d+$/.test(formData.passengers)) newErrors.passengers = 'Nombre entier requis';
+    if (formData.poids_total && !/^\d+([.,]\d{1,2})?$/.test(formData.poids_total)) newErrors.poids_total = 'Poids invalide';
+    if (Object.keys(newErrors).length) Alert.alert('Vérifiez la course', Object.values(newErrors).join('\n'));
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const createMutation = useMutation({
     mutationFn: coursesApi.create,
+    onError: e => Alert.alert('Enregistrement impossible', e.message),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['course-clients'] });
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       navigation.goBack();
     },
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: any) => coursesApi.update(editingCourse!.Idcource, data),
+    mutationFn: (data: CreateCourseRequest) => coursesApi.update(editingCourse!.Idcource, data),
+    onError: e => Alert.alert('Enregistrement impossible', e.message),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['course-clients'] });
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['course', editingCourse!.Idcource] });
       navigation.goBack();
@@ -173,28 +218,24 @@ const CourseFormScreen = () => {
   const handleSubmit = () => {
     if (!validate()) return;
 
-    const baseData = {
-      nomCourse: formData.nomCourse.trim(),
-      Idclient: parseInt(formData.Idclient || '0'),
-      Idagence: formData.Idagence ? parseInt(formData.Idagence) : undefined,
-      Idvehicule: formData.Idvehicule ? parseInt(formData.Idvehicule) : undefined,
-      Idchauffeur: formData.Idchauffeur ? parseInt(formData.Idchauffeur) : undefined,
-      AdresseDepart: formData.AdresseDepart.trim(),
-      AdresseArrive: formData.AdresseArrive.trim(),
-      PrixEstime: parseFloat(formData.PrixEstime || '0'),
-      type_course: formData.type_course as 'passager' | 'colis' | 'mixte',
-      Iditinerary: formData.Iditinerary ? parseInt(formData.Iditinerary) : undefined,
+    const baseData: CreateCourseRequest = {
+      nomCourse: formData.nomCourse.trim(), type_course: formData.type_course,
+      Idclient: Number(formData.Idclient) || undefined,
+      ...(formData.Idclient === 'new' ? { nomClient: formData.nomClient.trim(), telephoneClient: formData.telephoneClient.trim() } : {}),
+      Idagence: Number(formData.Idagence), Idsuccursale: branchId,
+      Idvehicule: Number(formData.Idvehicule) || null, Idchauffeur: Number(formData.Idchauffeur),
+      Iditinerary: Number(formData.Iditinerary) || null,
+      AdresseDepart: formData.AdresseDepart.trim(), AdresseArrive: formData.AdresseArrive.trim(),
+      LatitudeDepart: decimal(formData.LatitudeDepart), LongitudeDepart: decimal(formData.LongitudeDepart),
+      LatitudeArrivee: decimal(formData.LatitudeArrivee), LongitudeArrive: decimal(formData.LongitudeArrive),
+      Distance_Km: decimal(formData.Distance_Km), PrixEstime: decimal(formData.PrixEstime),
+      PrixReel: decimal(formData.PrixReel || formData.PrixEstime),
+      passengers: Number(formData.passengers), load: formData.load.trim() || null,
+      poids_total: formData.poids_total ? decimal(formData.poids_total) : null,
+      departureTime: formData.departureTime ? new Date(formData.departureTime.replace(' ', 'T')).toISOString() : null,
     };
-
-    if (isEditing) {
-      const updateData = {
-        ...baseData,
-        statut_enum: formData.statut_enum,
-      };
-      updateMutation.mutate(updateData);
-    } else {
-      createMutation.mutate(baseData);
-    }
+    if (isEditing) updateMutation.mutate(baseData);
+    else createMutation.mutate(baseData);
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
@@ -245,34 +286,32 @@ const CourseFormScreen = () => {
             required
           />
 
-          <SelectField
-            label="Itinéraire"
-            value={formData.Iditinerary}
-            options={itineraireOptions}
-            onSelect={(value) => setFormData({ ...formData, Iditinerary: value })}
-            required
-          />
-
-          <FormField
-            label="ID Client *"
-            icon="account"
-            value={formData.Idclient }
-            onChangeText={(text) => setFormData({ ...formData, Idclient: text })}
-            placeholder="5"
-            keyboardType="numeric"
-            error={errors.Idclient}
-          />
-
-          <FormField
-            label="ID Agence *"
-            icon="office-building"
-            value={formData.Idagence}
-            onChangeText={(text) => setFormData({ ...formData, Idagence: text })}
-            placeholder="1"
-            keyboardType="numeric"
-            required
-            error={errors.Idagence}
-          />
+          {!isEditing && <ScopeFields agency={formData.Idagence} branch={branch}
+            onBranch={value => { setBranch(value); setFormData(old => ({ ...old, Idvehicule: '', Idchauffeur: '', Iditinerary: '' })); }}
+            onAgency={Idagence => { setBranch(''); setFormData(old => ({ ...old, Idagence, Idclient: '', Idchauffeur: '', Idvehicule: '', Iditinerary: '' })); }} />}
+          <SelectField label="Itinéraire" error={lineError?.message} value={formData.Iditinerary} options={itineraireOptions}
+            onSelect={value => {
+              const it = itinerairesData?.find(i => String(i.Iditinerary) === value);
+              const origin = it?.Idsuccursale ?? it?.Idsuccursale_depart;
+              if (origin && !branchId) setBranch(String(origin));
+              setFormData(old => ({ ...old, Iditinerary: value, ...(origin && !branchId ? { Idchauffeur: '', Idvehicule: '' } : {}), ...(it ? {
+                AdresseDepart: it.adresse_depart, AdresseArrive: it.adresse_arrivee,
+                LatitudeDepart: String(it.latitude_depart ?? ''), LongitudeDepart: String(it.longitude_depart ?? ''),
+                LatitudeArrivee: String(it.latitude_arrivee ?? ''), LongitudeArrive: String(it.longitude_arrivee ?? ''),
+                Distance_Km: String(it.distance_km_estimee ?? ''), PrixEstime: String(it.prix_estime ?? ''), PrixReel: '',
+              } : {}) }));
+            }} />
+          <SelectField label="Client" value={formData.Idclient} error={errors.Idclient || clients.error?.message}
+            onSelect={Idclient => setFormData({ ...formData, Idclient })}
+            options={[
+              ...(!isEditing ? [{ value: '', label: 'Client comptoir' }, { value: 'new', label: 'Nouveau client' }] : []),
+              ...(clients.data ?? []).map(c => ({ value: String(c.Idclient), label: c.nomClient + ' · ' + c.telephoneClient })),
+            ]} />
+          {formData.Idclient === 'new' && <>
+            <FormField label="Nom du client" required maxLength={50} value={formData.nomClient} onChangeText={nomClient => setFormData({ ...formData, nomClient })} />
+            <FormField label="Téléphone du client" required maxLength={50} keyboardType="phone-pad" value={formData.telephoneClient} onChangeText={telephoneClient => setFormData({ ...formData, telephoneClient })} />
+          </>}
+          {errors.Idagence && <Text style={{ color: theme.error }}>{errors.Idagence}</Text>}
 
           <FormField
             label="Nombre de passagers"
@@ -283,12 +322,13 @@ const CourseFormScreen = () => {
             keyboardType="numeric"
           />
           <FormField
-            label="Heure de départ"
+            label="Départ local (AAAA-MM-JJ HH:mm)" error={errors.departureTime}
             icon="clock-outline"
             value={formData.departureTime}
             onChangeText={(text) => setFormData({ ...formData, departureTime: text })}
             placeholder="2026-06-20 14:00"
           />
+          <FormField label="Poids total (kg)" keyboardType="decimal-pad" value={formData.poids_total} onChangeText={poids_total => setFormData({ ...formData, poids_total })} />
           <FormField
             label="Charge/Colis"
             icon="package-variant"
@@ -305,7 +345,7 @@ const CourseFormScreen = () => {
           <FormField
             label="Adresse de départ"
             icon="map-marker"
-            value={formData.AdresseDepart}
+            value={formData.AdresseDepart} error={errors.AdresseDepart}
             onChangeText={(text) => setFormData({ ...formData, AdresseDepart: text })}
             placeholder="Rue 10, Beni"
           />
@@ -313,21 +353,14 @@ const CourseFormScreen = () => {
           <FormField
             label="Adresse d'arrivée"
             icon="map-marker-check"
-            value={formData.AdresseArrive}
+            value={formData.AdresseArrive} error={errors.AdresseArrive}
             onChangeText={(text) => setFormData({ ...formData, AdresseArrive: text })}
             placeholder="Lyn Lusi 10, Goma"
           />
 
-          <View style={styles.rowFields}>
-            <View style={styles.halfField}>
-              <FormField
-                label="Lat. départ"
-                icon="latitude"
-                placeholder="-16.9256"
-                keyboardType="decimal-pad"
-              />
-            </View>
-          </View>
+          {coordinates.map(([key, label]) => <FormField key={key} label={label} required
+            value={formData[key]} error={errors[key]} keyboardType="numbers-and-punctuation"
+            onChangeText={value => setFormData({ ...formData, [key]: value })} />)}
           <FormField
             label="Distance (km)"
             icon="map-marker-distance"
@@ -348,7 +381,7 @@ const CourseFormScreen = () => {
           ) : (
             <SelectField
               label="Véhicule"
-              value={formData.Idvehicule}
+              value={formData.Idvehicule} error={vehicleError?.message}
               options={vehiculeOptions}
               onSelect={(value) => setFormData({ ...formData, Idvehicule: value })}
             />
@@ -359,7 +392,7 @@ const CourseFormScreen = () => {
           ) : (
             <SelectField
               label="Chauffeur"
-              value={formData.Idchauffeur}
+              value={formData.Idchauffeur} error={driverError?.message || errors.Idchauffeur || (formData.Idagence && !chauffeursData?.length && !isEditing ? 'Aucun chauffeur disponible' : undefined)}
               options={chauffeurOptions}
               onSelect={(value) => setFormData({ ...formData, Idchauffeur: value })}
             />
@@ -370,6 +403,12 @@ const CourseFormScreen = () => {
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>Tarification</Text>
 
+          {perPerson != null && formData.type_course !== 'colis' && <>
+            <Text style={{ color: theme.text }}>Tarif par passager · {perPerson} CDF</Text>
+            <Action label="Calculer le prix estimé par passager"
+              disabled={!/^\d+$/.test(formData.passengers) || Number(formData.passengers) < 1}
+              onPress={() => setFormData(old => ({ ...old, PrixEstime: (Math.round(Number(perPerson) * 100) * Number(old.passengers) / 100).toFixed(2) }))} />
+          </>}
           <FormField
             label="Prix estimé (FC)"
             icon="cash-clock"
@@ -384,7 +423,7 @@ const CourseFormScreen = () => {
             icon="cash-check"
             value={formData.PrixReel}
             onChangeText={(text) => setFormData({ ...formData, PrixReel: text })}
-            placeholder="28000"
+            placeholder="Par défaut, prix estimé"
             keyboardType="numeric"
             error={errors.PrixReel}
           />

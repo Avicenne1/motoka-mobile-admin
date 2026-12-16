@@ -14,8 +14,9 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { vehiculesApi } from '../../api/vehicules';
-import { agencesApi } from '../../api/agences';
-import { Vehicule, TypeVehiculeEnum, Agence } from '../../types/models';
+import { chauffeursApi } from '../../api/chauffeurs';
+import { ScopeFields } from '../users/shared';
+import { Vehicule, TypeVehiculeEnum } from '../../types/models';
 import { CreateVehiculeRequest } from '../../api/vehicules';
 import FormField from '../../components/forms/FormField';
 import SelectField from '../../components/forms/SelectField';
@@ -33,6 +34,7 @@ type VehiculeFormRouteParams = {
 };
 
 interface FormErrors {
+  annee?: string;
   immatriculation?: string;
   TypeVehicule?: string;
   marque?: string;
@@ -71,6 +73,10 @@ type VehiculeFormState = {
   statut_enum: 'disponible' | 'en_mission' | 'maintenance' | 'hors_service';
 };
 
+function localDay(date: Date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
 const VehiculeFormScreen = () => {
   const theme = useThemeColors();
   const navigation = useNavigation();
@@ -93,12 +99,12 @@ const VehiculeFormScreen = () => {
     VolumeBagages: editingVehicule?.capacite.volume_bagages ? String(editingVehicule.capacite.volume_bagages) : '',
     Date_Expir_Assurance: editingVehicule?.dates_importantes.expiration_assurance || '',
     visiteTech: editingVehicule?.dates_importantes.visite_technique || '',
-    kilometrage: editingVehicule?.kilometrage ? String(editingVehicule.kilometrage) : '',
+    kilometrage: String(editingVehicule?.kilometrage ?? ''),
     proprietaire_type: editingVehicule?.proprietaire_type === 'chauffeur' ? 'chauffeur' : 'agence',
     Idchauffeur: editingVehicule?.Idchauffeur ? String(editingVehicule.Idchauffeur) : '',
-    Idagence: editingVehicule?.Idagence ? String(editingVehicule.Idagence) : '',
-    Idsuccursale: '',
-    commission_fixe_course: '',
+    Idagence: String(editingVehicule?.agence_id ?? (user?.role_enum === 'superAdmin' ? '' : user?.Idagence ?? '')),
+    Idsuccursale: String(editingVehicule?.succursale_id ?? ''),
+    commission_fixe_course: String(editingVehicule?.commission_fixe_course ?? ''),
     statut_enum: editingVehicule?.statut || 'disponible',
   });
 
@@ -107,20 +113,28 @@ const VehiculeFormScreen = () => {
   const [showAssuranceDate, setShowAssuranceDate] = useState(false);
   const [showVisiteDate, setShowVisiteDate] = useState(false);
 
-  const { data: agencesData } = useQuery({
-    queryKey: ['agences-all'],
-    queryFn: () => agencesApi.getAllAgences(),
+  const owners = useQuery({
+    queryKey: ['chauffeurs', 'owners', formData.Idagence],
+    enabled: !!formData.Idagence && formData.proprietaire_type === 'chauffeur',
+    queryFn: async () => {
+      const options = [];
+      for (let page = 1; ; page++) {
+        const result = await chauffeursApi.getAll(page, undefined, undefined, Number(formData.Idagence));
+        for (const { chauffeur } of result.data) {
+          if (chauffeur) options.push({ value: String(chauffeur.Idchauffeur), label: chauffeur.nomChauffeur });
+        }
+        if (page >= result.last_page) return options;
+      }
+    },
   });
-
-  const agences = agencesData ?? [];
 
   const openAssuranceDate = () => {
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
-        value: formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance) : new Date(),
+        value: formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance + 'T12:00:00') : new Date(),
         onChange: (_event: any, date?: Date) => {
-          if (!date) return;
-          const formatted = date.toISOString().split('T')[0];
+          if (!date || _event.type === 'dismissed') return;
+          const formatted = localDay(date);
           setFormData({ ...formData, Date_Expir_Assurance: formatted });
         },
         mode: 'date',
@@ -133,10 +147,10 @@ const VehiculeFormScreen = () => {
   const openVisiteDate = () => {
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
-        value: formData.visiteTech ? new Date(formData.visiteTech) : new Date(),
+        value: formData.visiteTech ? new Date(formData.visiteTech + 'T12:00:00') : new Date(),
         onChange: (_event: any, date?: Date) => {
-          if (!date) return;
-          const formatted = date.toISOString().split('T')[0];
+          if (!date || _event.type === 'dismissed') return;
+          const formatted = localDay(date);
           setFormData({ ...formData, visiteTech: formatted });
         },
         mode: 'date',
@@ -147,6 +161,7 @@ const VehiculeFormScreen = () => {
   };
 
   const typeOptions = [
+    { value: 'minibus', label: 'Minibus', icon: 'bus' as IconName },
     { value: 'taxi', label: 'Taxi', icon: 'taxi' as IconName },
     { value: 'bus', label: 'Bus', icon: 'bus' as IconName },
     { value: 'camion', label: 'Camion', icon: 'truck-delivery' as IconName },
@@ -160,7 +175,6 @@ const VehiculeFormScreen = () => {
 
   const statutOptions = [
     { value: 'disponible', label: 'Disponible' },
-    { value: 'en_mission', label: 'En mission' },
     { value: 'maintenance', label: 'Maintenance' },
     { value: 'hors_service', label: 'Hors service' },
   ];
@@ -180,13 +194,20 @@ const VehiculeFormScreen = () => {
       newErrors.marque = 'La marque est obligatoire';
     }
 
-    if (formData.Capacite && formData.Capacite !== '0' && isNaN(Number(formData.Capacite))) {
-      newErrors.Capacite = 'La capacité doit être un nombre';
+    if (!/^\d{4}$/.test(formData.annee) && formData.annee) newErrors.annee = 'Indiquez une année sur quatre chiffres';
+    const max = { taxi: 4, moto: 1, bus: 60, minibus: 15, camion: 60 }[formData.TypeVehicule];
+    for (const key of ['Capacite', 'CapacitePassagers'] as const) {
+      const limit = key === 'Capacite' ? 60 : max;
+      const count = Number(formData[key]);
+      if (!Number.isInteger(count) || count < 1 || count > limit) newErrors[key] = 'De 1 à ' + limit;
     }
-
-    if (formData.CapacitePassagers && isNaN(Number(formData.CapacitePassagers))) {
-      newErrors.CapacitePassagers = 'La capacité passagers doit être un nombre';
-    }
+    if (!formData.kilometrage.trim() || !Number.isInteger(Number(formData.kilometrage)) ||
+        Number(formData.kilometrage) < (editingVehicule?.kilometrage ?? 0)) newErrors.kilometrage = 'Vérifiez le relevé kilométrique';
+    if (!formData.Date_Expir_Assurance || (formData.Date_Expir_Assurance !== editingVehicule?.dates_importantes.expiration_assurance &&
+        formData.Date_Expir_Assurance <= localDay(new Date()))) newErrors.Date_Expir_Assurance = 'Sélectionnez une date future';
+    if (!formData.visiteTech || (formData.visiteTech !== editingVehicule?.dates_importantes.visite_technique &&
+        formData.visiteTech <= localDay(new Date()))) newErrors.visiteTech = 'Sélectionnez une date future';
+    if (formData.proprietaire_type === 'chauffeur' && !formData.Idchauffeur) newErrors.Idchauffeur = 'Choisissez le propriétaire';
 
     if (formData.CapacitePoids && isNaN(Number(formData.CapacitePoids))) {
       newErrors.CapacitePoids = 'La capacité poids doit être un nombre';
@@ -219,7 +240,7 @@ const VehiculeFormScreen = () => {
       marque: formData.marque.trim() || undefined,
       modele: formData.modele.trim() || undefined,
       couleur: formData.couleur.trim() || undefined,
-      annee: formData.annee.trim() || undefined,
+      annee: formData.annee ? formData.annee + '-01-01' : null,
       Capacite: formData.Capacite ? Number(formData.Capacite) : undefined,
       CapacitePassagers: formData.CapacitePassagers ? Number(formData.CapacitePassagers) : undefined,
       CapacitePoids: formData.CapacitePoids ? Number(formData.CapacitePoids) : undefined,
@@ -228,29 +249,24 @@ const VehiculeFormScreen = () => {
       visiteTech: formData.visiteTech.trim() || undefined,
       kilometrage: formData.kilometrage ? Number(formData.kilometrage) : undefined,
       proprietaire_type: formData.proprietaire_type,
-      statut_enum: formData.statut_enum,
+      statut_enum: formData.statut_enum === editingVehicule?.statut ? undefined : formData.statut_enum,
+      Idsuccursale: Number(formData.Idsuccursale) || null,
+      Idchauffeur: formData.proprietaire_type === 'chauffeur' ? Number(formData.Idchauffeur) : null,
+      commission_fixe_course: formData.commission_fixe_course ? Number(formData.commission_fixe_course) : null,
     };
 
     if (formData.Idagence) {
       base.Idagence = Number(formData.Idagence);
     }
-    if (formData.Idsuccursale) {
-      base.Idsuccursale = Number(formData.Idsuccursale);
-    }
-    if (formData.Idchauffeur) {
-      base.Idchauffeur = Number(formData.Idchauffeur);
-    }
-    if (formData.commission_fixe_course) {
-      base.commission_fixe_course = Number(formData.commission_fixe_course);
-    }
-
+    if (formData.Date_Expir_Assurance === editingVehicule?.dates_importantes.expiration_assurance) delete base.Date_Expir_Assurance;
+    if (formData.visiteTech === editingVehicule?.dates_importantes.visite_technique) delete base.visiteTech;
     return base;
   };
 
   const createMutation = useMutation({
     mutationFn: (data: CreateVehiculeRequest) => vehiculesApi.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['vehicules'] });
+      for (const key of ['vehicules', 'agences', 'abonnements']) void queryClient.invalidateQueries({ queryKey: [key] });
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -265,6 +281,7 @@ const VehiculeFormScreen = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicules'] });
       queryClient.invalidateQueries({ queryKey: ['vehicule', editingVehicule!.id] });
+      queryClient.invalidateQueries({ queryKey: ['vehicule-alertes', editingVehicule!.id] });
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -360,7 +377,7 @@ const VehiculeFormScreen = () => {
             icon="calendar-range"
             value={formData.annee}
             onChangeText={(text) => setFormData({ ...formData, annee: text })}
-            placeholder="2024"
+            placeholder="2024" error={errors.annee} maxLength={4}
             keyboardType="numeric"
           />
         </View>
@@ -384,7 +401,7 @@ const VehiculeFormScreen = () => {
           </TouchableOpacity>
           {Platform.OS === 'ios' && showAssuranceDate && (
             <DateTimePicker
-              value={formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance) : new Date()}
+              value={formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance + 'T12:00:00') : new Date()}
               mode="date"
               display="spinner"
               onChange={(event, selectedDate) => {
@@ -393,7 +410,7 @@ const VehiculeFormScreen = () => {
                   return;
                 }
                 if (selectedDate) {
-                  const formatted = selectedDate.toISOString().split('T')[0];
+                  const formatted = localDay(selectedDate);
                   setFormData({ ...formData, Date_Expir_Assurance: formatted });
                 }
               }}
@@ -421,7 +438,7 @@ const VehiculeFormScreen = () => {
           </TouchableOpacity>
           {Platform.OS === 'ios' && showVisiteDate && (
             <DateTimePicker
-              value={formData.visiteTech ? new Date(formData.visiteTech) : new Date()}
+              value={formData.visiteTech ? new Date(formData.visiteTech + 'T12:00:00') : new Date()}
               mode="date"
               display="spinner"
               onChange={(event, selectedDate) => {
@@ -430,7 +447,7 @@ const VehiculeFormScreen = () => {
                   return;
                 }
                 if (selectedDate) {
-                  const formatted = selectedDate.toISOString().split('T')[0];
+                  const formatted = localDay(selectedDate);
                   setFormData({ ...formData, visiteTech: formatted });
                 }
               }}
@@ -451,7 +468,7 @@ const VehiculeFormScreen = () => {
             icon="weight"
             value={formData.Capacite}
             onChangeText={(text) => setFormData({ ...formData, Capacite: text })}
-            placeholder="1500"
+            placeholder="4"
             keyboardType="numeric"
             required
             error={errors.Capacite}
@@ -508,17 +525,20 @@ const VehiculeFormScreen = () => {
             keyboardType="numeric"
             error={errors.commission_fixe_course}
           />
-          <SelectField
-            label="Statut"
+          {editingVehicule?.statut !== 'en_mission' && <SelectField label="Statut"
             value={formData.statut_enum}
             options={statutOptions}
             onSelect={(value) => setFormData({ ...formData, statut_enum: value as VehiculeFormState['statut_enum'] })}
-          />
+          />}
         </View>
 
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>Affectation</Text>
 
+          <ScopeFields agency={formData.Idagence} branch={formData.Idsuccursale} lockAgency={isEditing}
+            onAgency={Idagence => setFormData(old => ({ ...old, Idagence, Idchauffeur: '', Idsuccursale: '' }))}
+            onBranch={Idsuccursale => setFormData(old => ({ ...old, Idsuccursale }))} />
+          {errors.Idagence && <Text style={{ color: theme.error }}>Choisissez une agence</Text>}
           <SelectField
             label="Propriétaire"
             value={formData.proprietaire_type}
@@ -526,37 +546,10 @@ const VehiculeFormScreen = () => {
             onSelect={(value) => setFormData({ ...formData, proprietaire_type: value as VehiculeFormState['proprietaire_type'] })}
           />
           {formData.proprietaire_type === 'chauffeur' && (
-            <FormField
-              label="ID Chauffeur"
-              icon="account"
-              value={formData.Idchauffeur}
-              onChangeText={(text) => setFormData({ ...formData, Idchauffeur: text })}
-              placeholder="12"
-              keyboardType="numeric"
-            />
+            <SelectField label="Chauffeur propriétaire" value={formData.Idchauffeur} required
+              options={owners.data ?? []} onSelect={Idchauffeur => setFormData({ ...formData, Idchauffeur })}
+              error={owners.error?.message || errors.Idchauffeur || (owners.data?.length === 0 ? 'Aucun profil chauffeur dans cette agence' : undefined)} />
           )}
-          {user?.role_enum === 'superAdmin' && (
-            <SelectField
-              label="Agence"
-              value={formData.Idagence}
-              options={agences.map((agence: Agence) => ({
-                value: String(agence.Idagence),
-                label: agence.nom,
-                icon: 'office-building' as IconName,
-              }))}
-              onSelect={(value) => setFormData({ ...formData, Idagence: value })}
-              required
-              error={errors.Idagence}
-            />
-          )}
-          <FormField
-            label="ID Succursale"
-            icon="domain"
-            value={formData.Idsuccursale}
-            onChangeText={(text) => setFormData({ ...formData, Idsuccursale: text })}
-            placeholder="2"
-            keyboardType="numeric"
-          />
         </View>
 
         <TouchableOpacity

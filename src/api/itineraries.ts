@@ -1,19 +1,19 @@
+import { pageOf, resource } from './response';
 // src/api/itineraries.ts
-import { apiClient, handleApiError } from './client';
+import { apiClient } from './client';
 import { Itineraire, PaginatedResponse } from '../types/models';
-import { AxiosError } from 'axios';
 
 export interface CreateItineraireRequest {
   nom: string;
   adresse_depart: string;
-  latitude_depart: number;
-  longitude_depart: number;
+  latitude_depart: number | null;
+  longitude_depart: number | null;
   adresse_arrivee: string;
-  latitude_arrivee: number;
-  longitude_arrivee: number;
-  distance_km_estimee: number;
-  prix_estime: number;
-  prix_base_passager?: number;
+  latitude_arrivee: number | null;
+  longitude_arrivee: number | null;
+  distance_km_estimee: number | null;
+  prix_estime: number | null;
+  prix_base_passager?: number | null;
   Idagence: number;
   Idsuccursale?: number | null;
   Idsuccursale_depart?: number | null;
@@ -21,26 +21,37 @@ export interface CreateItineraireRequest {
 }
 
 export const itinerariesApi = {
-  getAll: async (page = 1, agenceId?: number): Promise<PaginatedResponse<Itineraire>> => {
+  getAll: async (page = 1, agenceId?: number, q?: string, branch?: number): Promise<PaginatedResponse<Itineraire>> => {
     const params: Record<string, number | string> = { page };
+    if (q) params.q = q;
+    if (branch) params.Idsuccursale = branch;
     if (agenceId) params.Idagence = agenceId;
     const response = await apiClient.get<PaginatedResponse<Itineraire>>('/itineraries', { params });
-    return response.data;
+    return pageOf(response.data);
+  },
+
+  async options(agency: number, branch?: number) {
+    const items: Itineraire[] = [];
+    for (let page = 1; ; page++) {
+      const result = await itinerariesApi.getAll(page, agency, undefined, branch);
+      items.push(...result.data);
+      if (page >= result.last_page) return items;
+    }
   },
 
   getById: async (id: number): Promise<Itineraire> => {
     const response = await apiClient.get<Itineraire>(`/itineraries/${id}`);
-    return response.data;
+    return resource(response.data);
   },
 
   create: async (data: CreateItineraireRequest): Promise<Itineraire> => {
     const response = await apiClient.post<Itineraire>('/itineraries', data);
-    return response.data;
+    return resource(response.data);
   },
 
   update: async (id: number, data: Partial<CreateItineraireRequest>): Promise<Itineraire> => {
     const response = await apiClient.put<Itineraire>(`/itineraries/${id}`, data);
-    return response.data;
+    return resource(response.data);
   },
 
   delete: async (id: number): Promise<void> => {

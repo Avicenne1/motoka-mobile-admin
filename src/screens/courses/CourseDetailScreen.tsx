@@ -1,3 +1,12 @@
+import { CourseParcels } from './Parcels';
+import FormField from '../../components/forms/FormField';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { CourseStackParamList } from '../../navigation/AppNavigator';
+import type { ModePaiementEnum } from '../../types/models';
+import { Action } from '../users/shared';
+import SelectField from '../../components/forms/SelectField';
+import { useAuthStore } from '../../stores/authStore';
+import { can } from '../../navigation/access';
 import React, { useState } from 'react';
 import {
   View,
@@ -15,7 +24,7 @@ import { useThemeColors } from '../../stores/themeStore';
 import { coursesApi } from '../../api/courses';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { vehiculesApi } from '../../api/vehicules';
-import { CourseDetail, StatutCourseEnum, Chauffeur, Vehicule, VehiculeRead, ChauffeurUser } from '../../types/models';
+import { CourseDetail, StatutCourseEnum, Chauffeur, Vehicule, ChauffeurUser } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
@@ -37,9 +46,11 @@ const StatusBadge = ({ status }: { status: StatutCourseEnum }) => {
 };
 
 const CourseDetailScreen = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   const route = useRoute();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
+  const [method, setMethod] = useState<ModePaiementEnum>('especes');
   const queryClient = useQueryClient();
   const { courseId } = route.params as { courseId: number };
 
@@ -53,22 +64,41 @@ const CourseDetailScreen = () => {
     queryFn: () => coursesApi.getById(courseId),
   });
 
-  const { data: chauffeursDisponibles } = useQuery({
-    queryKey: ['chauffeurs-dispo'],
-    queryFn: () => chauffeursApi.getAll(1),
-    enabled: assignModalVisible && assignType === 'chauffeur',
+  const { data: chauffeursDisponibles, error: driverError, isLoading: loadingDrivers } = useQuery({
+    queryKey: ['chauffeurs', 'available', course?.Idagence, course?.Idsuccursale],
+    queryFn: () => chauffeursApi.available(Number(course?.Idagence), course?.Idsuccursale),
+    enabled: !!course?.Idagence && assignModalVisible && assignType === 'chauffeur',
   });
 
-  const { data: vehiculesDisponibles } = useQuery({
-    queryKey: ['vehicules-dispo'],
-    queryFn: () => vehiculesApi.getDisponibles(),
-    enabled: assignModalVisible && assignType === 'vehicule',
+  const { data: vehiculesDisponibles, error: vehicleError, isLoading: loadingVehicles } = useQuery({
+    queryKey: ['vehicules', 'available', course?.Idagence, course?.Idsuccursale],
+    queryFn: () => vehiculesApi.getDisponibles(course?.Idagence ?? undefined, course?.Idsuccursale),
+    enabled: !!course?.Idagence && assignModalVisible && assignType === 'vehicule',
+  });
+
+  const [price, setPrice] = useState('');
+  const fare = useMutation({
+    mutationFn: () => coursesApi.update(courseId, { PrixReel: Number(price.replace(',', '.')) }),
+    onSuccess: async () => {
+      await Promise.all(['course', 'courses', 'chauffeur-courses', 'chauffeur-salaires', 'finance'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+      setPrice('');
+    },
+    onError: e => Alert.alert('Tarif inchangé', e.message),
   });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutCourseEnum }) =>
-      coursesApi.updateStatus(id, status),
+      coursesApi.update(id, { statut_enum: status, mode_paiement: status === 'termine' ? method : undefined,
+        part_confirmee: status === 'termine' ? Number(course?.montant_agence) : undefined }),
+    onError: e => {
+      setStatusModalVisible(false);
+      void queryClient.invalidateQueries({ queryKey: ['course', courseId] });
+      Alert.alert('Changement impossible', e.message);
+    },
     onSuccess: () => {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule', 'colis', 'finance']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       setStatusModalVisible(false);
@@ -76,25 +106,37 @@ const CourseDetailScreen = () => {
   });
 
   const assignChauffeurMutation = useMutation({
+    onError: e => Alert.alert('Affectation impossible', e.message),
     mutationFn: ({ courseId, chauffeurId }: { courseId: number; chauffeurId: number }) =>
       coursesApi.assignChauffeur(courseId, chauffeurId),
     onSuccess: () => {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule', 'colis', 'finance']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
       setAssignModalVisible(false);
     },
   });
 
   const assignVehiculeMutation = useMutation({
+    onError: e => Alert.alert('Affectation impossible', e.message),
     mutationFn: ({ courseId, vehiculeId }: { courseId: number; vehiculeId: number }) =>
       coursesApi.assignVehicule(courseId, vehiculeId),
     onSuccess: () => {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule', 'colis', 'finance']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
       setAssignModalVisible(false);
     },
   });
 
   const handleStatusChange = (status: StatutCourseEnum) => {
-    statusMutation.mutate({ id: courseId, status });
+    const submit = () => statusMutation.mutate({ id: courseId, status });
+    if (status === 'en_cours') return submit();
+    Alert.alert(status === 'termine' ? 'Confirmer la clôture' : 'Annuler cette course ?',
+      status === 'termine' ? 'Confirmez le règlement de la part agence de ' + course?.montant_agence + ' CDF.' : 'Cette action est définitive.',
+      [{ text: 'Retour', style: 'cancel' }, { text: 'Confirmer', onPress: submit }]);
   };
 
   if (isLoading) {
@@ -133,6 +175,7 @@ const CourseDetailScreen = () => {
             </View>
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
+              disabled={course.statut_enum === 'termine' || course.statut_enum === 'annulee'}
               onPress={() => setStatusModalVisible(true)}
             >
               <StatusBadge status={course.statut_enum} />
@@ -157,17 +200,25 @@ const CourseDetailScreen = () => {
             </View>
           </View>
 
+          <Text style={{ color: theme.textSecondary }}>{course.departureTime ? new Date(course.departureTime).toLocaleString('fr-FR') : 'Départ non planifié'} · {course.passengers ?? 0} passagers prévus</Text>
+          <Text style={{ color: theme.textSecondary }}>{course.type_course} · {course.poids_total ?? 0} kg {course.load}</Text>
           <View style={styles.quickStats}>
             <QuickStat icon="map-marker-distance" label="Distance" value={`${course.Distance_Km || 'N/A'} km`} />
-            <QuickStat icon="cash" label="Prix estimé" value={`${course.PrixEstime?.toLocaleString() || 'N/A'} FCFA`} />
-            <QuickStat icon="cash-check" label="Prix réel" value={`${course.PrixReel?.toLocaleString() || 'N/A'} FCFA`} />
+            <QuickStat icon="cash" label="Prix estimé" value={`${course.PrixEstime?.toLocaleString() || 'N/A'} CDF`} />
+            <QuickStat icon="cash-check" label="Prix réel" value={`${course.PrixReel?.toLocaleString() || 'N/A'} CDF`} />
           </View>
         </View>
 
+        {course.type_course !== 'colis' && <Action label="Passagers et billets" onPress={() => navigation.navigate('Tickets', { courseId })} />}
+        {course.statut_enum === 'en_attente' && can(role, 'CourseForm') &&
+          <Action label="Modifier la course" onPress={() => navigation.navigate('CourseForm', { course })} />}
+        {['en_attente', 'en_cours'].includes(course.statut_enum) &&
+          <Action label="Changer le statut" disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />}
         {/* Assignation Cards */}
         <View style={styles.assignSection}>
           <TouchableOpacity
             style={[styles.assignCard, { backgroundColor: theme.surface }]}
+            disabled={course.statut_enum !== 'en_attente'}
             onPress={() => { setAssignType('chauffeur'); setAssignModalVisible(true); }}
           >
             <View style={styles.assignLeft}>
@@ -184,6 +235,7 @@ const CourseDetailScreen = () => {
 
           <TouchableOpacity
             style={[styles.assignCard, { backgroundColor: theme.surface }]}
+            disabled={course.statut_enum !== 'en_attente'}
             onPress={() => { setAssignType('vehicule'); setAssignModalVisible(true); }}
           >
             <View style={styles.assignLeft}>
@@ -245,43 +297,18 @@ const CourseDetailScreen = () => {
           </View>
         )}
 
-        {activeTab === 'colis' && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Colis transportés</Text>
-            {course.colis && course.colis.length > 0 ? (
-              course.colis.map((colis) => (
-                <View key={colis.Idcolis} style={[styles.colisItem, { borderBottomColor: theme.border }]}>
-                  <View style={styles.colisHeader}>
-                    <View style={[styles.colisIcon, { backgroundColor: theme.info + '20' }]}>
-                      <MaterialCommunityIcons name="package-variant" size={20} color={theme.info} />
-                    </View>
-                    <View style={styles.colisInfo}>
-                      <Text style={[styles.colisCode, { color: theme.text }]}>{colis.CodeColis}</Text>
-                      <Text style={[styles.colisStatus, { color: theme.textSecondary }]}>{colis.statut_enum}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.colisDetails}>
-                    <Text style={[styles.colisExp, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="account-arrow-left" size={12} /> {colis.nomExpediteur}
-                    </Text>
-                    <Text style={[styles.colisDest, { color: theme.textSecondary }]}>
-                      <MaterialCommunityIcons name="account-arrow-right" size={12} /> {colis.nomDestinateur}
-                    </Text>
-                    <Text style={[styles.colisPoids, { color: theme.textMuted }]}>
-                      <MaterialCommunityIcons name="weight" size={12} /> {colis.Poids || 'N/A'} kg
-                    </Text>
-                  </View>
-                </View>
-              ))
-            ) : (
-              <Text style={[styles.emptyTabText, { color: theme.textMuted }]}>Aucun colis associé</Text>
-            )}
-          </View>
-        )}
+        {activeTab === 'colis' && <CourseParcels course={course} />}
 
         {activeTab === 'paiement' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Transactions financières</Text>
+            <Text style={{ color: theme.text }}>Part agence · {course.montant_agence} CDF</Text>
+            <Text style={{ color: theme.text }}>Part chauffeur · {course.montant_chauffeur} CDF</Text>
+            <Text style={{ color: theme.text }}>Commission incluse · {course.frais_fret} CDF</Text>
+            {course.statut_enum === 'en_cours' && <View style={{ marginVertical: 12 }}>
+              <FormField label="Nouveau prix réel (CDF)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+              <Action label="Actualiser le tarif" onPress={() => fare.mutate()} disabled={fare.isPending || !/^\d+([.,]\d{1,2})?$/.test(price)} />
+            </View>}
             {course.transactions && course.transactions.length > 0 ? (
               course.transactions.map((tx) => (
                 <View key={tx.IdTransactionFinance} style={[styles.transactionItem, { backgroundColor: theme.success + '10' }]}>
@@ -289,7 +316,7 @@ const CourseDetailScreen = () => {
                     <MaterialCommunityIcons name="cash" size={20} color={theme.success} />
                     <View style={styles.transactionInfo}>
                       <Text style={[styles.transactionAmount, { color: theme.success }]}>
-                        +{tx.montant.toLocaleString()} FCFA
+                        +{tx.montant.toLocaleString()} {tx.devise || 'CDF'}
                       </Text>
                       <Text style={[styles.transactionType, { color: theme.textSecondary }]}>
                         {tx.Type_Transaction_Enum ?? 'N/A'}
@@ -321,7 +348,13 @@ const CourseDetailScreen = () => {
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Changer le statut</Text>
-            {(['en_attente', 'en_cours', 'termine', 'annulee'] as StatutCourseEnum[]).map((status) => (
+            {course.statut_enum === 'en_cours' && <SelectField label="Règlement à la clôture" value={method}
+              onSelect={value => setMethod(value as ModePaiementEnum)} options={[
+                { value: 'especes', label: 'Espèces' }, { value: 'carte_bancaire', label: 'Carte bancaire' },
+                { value: 'm_pesa', label: 'M-Pesa' }, { value: 'orange_money', label: 'Orange Money' },
+                { value: 'airtel_money', label: 'Airtel Money' },
+              ]} />}
+            {([course.statut_enum === 'en_attente' ? 'en_cours' : 'termine', 'annulee'] as StatutCourseEnum[]).map((status) => (
               <TouchableOpacity
                 key={status}
                 style={[styles.statusOption, { borderBottomColor: theme.border }]}
@@ -360,10 +393,11 @@ const CourseDetailScreen = () => {
               </TouchableOpacity>
             </View>
 
-            {assignType === 'chauffeur' && chauffeursDisponibles?.data ? (
-              chauffeursDisponibles.data.map((user: ChauffeurUser) => {
-                const chauffeur = user.chauffeur;
-                if (!chauffeur) return null; // si pas de chauffeur lié
+            <ScrollView>
+            {assignType === 'chauffeur' ? (
+              loadingDrivers ? <ActivityIndicator /> : driverError || !chauffeursDisponibles?.length
+                ? <Text style={{ color: theme.text }}>{driverError?.message ?? 'Aucun chauffeur disponible'}</Text>
+                : chauffeursDisponibles.map(chauffeur => {
 
                 return (
                   <TouchableOpacity
@@ -378,18 +412,20 @@ const CourseDetailScreen = () => {
                     <View style={styles.assignOptionInfo}>
                       <Text style={[styles.assignOptionName, { color: theme.text }]}>{chauffeur.nomChauffeur}</Text>
                       <Text style={[styles.assignOptionMeta, { color: theme.textSecondary }]}>
-                        {chauffeur.telephone} • {chauffeur.statut_Enum}
+                        {chauffeur.telephone}
                       </Text>
                     </View>
                   </TouchableOpacity>
                 );
               })
-            ) : assignType === 'vehicule' && vehiculesDisponibles ? (
-              vehiculesDisponibles.map((vehicule: VehiculeRead) => (
+            ) : assignType === 'vehicule' ? (
+              loadingVehicles ? <ActivityIndicator /> : vehicleError || !vehiculesDisponibles?.length
+                ? <Text style={{ color: theme.text }}>{vehicleError?.message ?? 'Aucun véhicule disponible'}</Text>
+                : vehiculesDisponibles.map((vehicule: Vehicule) => (
                 <TouchableOpacity
-                  key={vehicule.Idvehicule}
+                  key={vehicule.id}
                   style={[styles.assignOption, { borderBottomColor: theme.border }]}
-                  onPress={() => assignVehiculeMutation.mutate({ courseId, vehiculeId: vehicule.Idvehicule })}
+                  onPress={() => assignVehiculeMutation.mutate({ courseId, vehiculeId: vehicule.id })}
                   disabled={assignVehiculeMutation.isPending}
                 >
                   <View style={[styles.assignOptionIcon, { backgroundColor: theme.primary + '20' }]}>
@@ -398,7 +434,7 @@ const CourseDetailScreen = () => {
                   <View style={styles.assignOptionInfo}>
                     <Text style={[styles.assignOptionName, { color: theme.text }]}>{vehicule.immatriculation}</Text>
                     <Text style={[styles.assignOptionMeta, { color: theme.textSecondary }]}>
-                      {vehicule.marque} {vehicule.modele} • {vehicule.TypeVehicule}
+                      {vehicule.marque} {vehicule.modele} • {vehicule.type}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -406,6 +442,7 @@ const CourseDetailScreen = () => {
             ) : (
               <ActivityIndicator color={theme.primary} style={{ marginVertical: 20 }} />
             )}
+            </ScrollView>
           </View>
         </View>
       </Modal>

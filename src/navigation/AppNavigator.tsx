@@ -1,3 +1,16 @@
+import { MySalariesScreen } from '../screens/chauffeurs/Payroll';
+import { FinanceScreen, FinanceForm } from '../screens/dashboard/FinanceScreen';
+import { ParcelList } from '../screens/courses/Parcels';
+import TicketsScreen from '../screens/courses/TicketsScreen';
+import { ItineraryList, ItineraryForm } from '../screens/courses/Itineraries';
+import UserListScreen from '../screens/users/UserListScreen';
+import UserDetailScreen from '../screens/users/UserDetailScreen';
+import UserFormScreen from '../screens/users/UserFormScreen';
+import ChangePasswordScreen from '../screens/users/ChangePasswordScreen';
+import type { Account } from '../api/users';
+import AbonnementsScreen from '../screens/AbonnementsScreen';
+import { can } from './access';
+import OperationsScreen from '../screens/dashboard/OperationsScreen';
 // src/navigation/AppNavigator.tsx
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
@@ -15,7 +28,7 @@ import VehiculeDetailScreen from '../screens/vehicules/VehiculeDetailScreen';
 import VehiculeFormScreen from '../screens/vehicules/VehiculeFormScreen';
 import CourseListScreen from '../screens/courses/CourseListScreen';
 import ChauffeurListScreen from '../screens/chauffeurs/ChauffeurListScreen';
-import ChauffeurFormScreen from '../screens/chauffeurs/ChauffeurFormScreen';
+import ChauffeurFormScreen, { MyDriverScreen } from '../screens/chauffeurs/ChauffeurFormScreen';
 import NotificationScreen from '../screens/notifications/NotificationScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import CourseDetailScreen from '../screens/courses/CourseDetailScreen';
@@ -26,7 +39,7 @@ import SuccursaleListScreen from '../screens/succursales/SuccursaleListScreen';
 import SuccursaleFormScreen from '../screens/succursales/SuccursaleFormScreen';
 import SuccursaleDetailScreen from '../screens/succursales/SuccursaleDetailScreen';
 import AgenceFormScreen from '../screens/agences/AgenceFormScreen';
-import { Agence, Vehicule, Chauffeur, Course, RoleEnum, ChauffeurUser, Succursale } from '../types/models';
+import { Agence, Vehicule, Chauffeur, Course, ChauffeurUser, Succursale } from '../types/models';
 import CourseFormScreen from '../screens/courses/CourseFormScreen';
 
 
@@ -52,6 +65,17 @@ export type MainTabParamList = {
 
 export type MoreStackParamList = {
   MoreMenu: undefined;
+  Users: undefined;
+  UserDetail: { id: number };
+  UserForm: { account?: Account } | undefined;
+  Abonnements: undefined;
+  Finance: undefined;
+  FinanceForm: { expense: boolean; agency?: number; branch?: number; devise?: string };
+  Parcels: undefined;
+  Itineraries: undefined;
+  ItineraryForm: { id: number } | undefined;
+  MySalaries: undefined;
+  DriverProfile: undefined;
   Chauffeurs: undefined;
   Notifications: undefined;
   Profile: undefined;
@@ -63,6 +87,7 @@ export type MoreStackParamList = {
 
 export type AgenceStackParamList = {
   AgenceList: undefined;
+  Abonnements: { agenceId: number };
   AgenceDetail: { agenceId: number };
   AgenceForm: {agence? : Agence;} | undefined;
 };
@@ -74,6 +99,7 @@ export type VehiculeStackParamList = {
 };
 export type CourseStackParamList = {
   CourseList: undefined;
+  Tickets: { courseId: number };
   CourseDetail: { courseId: number };
   CourseForm:{course?:Course} | undefined;
 };
@@ -82,7 +108,7 @@ export type SuccursaleStackParamList = {  SuccursaleList: undefined;  Succursale
 export type ChauffeurStackParamList = {
   ChauffeurList: undefined;
   ChauffeurDetail: { chauffeurId: number };
-  ChauffeurForm: { chauffeur?: Chauffeur | ChauffeurUser } | undefined;
+  ChauffeurForm: { chauffeur?: ChauffeurUser } | undefined;
 };
 
 
@@ -99,7 +125,7 @@ const SuccursaleStack = createNativeStackNavigator<{
   SuccursaleDetail: { succursaleId: number };
   SuccursaleForm: { succursale?: Succursale } | undefined;
 }>();
-const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined }>();
+const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined; ChangePassword: undefined }>();
 const NotificationStack = createNativeStackNavigator<{ NotificationsNavigator: undefined }>();
 
 
@@ -111,6 +137,7 @@ const AuthNavigator = () => (
 );
 
 const MoreNavigator = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   return (
     <MoreStackNav.Navigator
@@ -122,9 +149,24 @@ const MoreNavigator = () => {
     >
       <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ headerShown: false }} />
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
-      <MoreStackNav.Screen name="Notifications" component={NotificationNavigator} options={{ headerShown: false }} />
-      <MoreStackNav.Screen name="Chauffeurs" component={ChauffeurNavigator} options={{ headerShown: false }} />
-      <MoreStackNav.Screen name="Succursales" component={SuccursaleNavigator} options={{ headerShown: false }} />
+      {can(role, 'Finance') && <MoreStackNav.Screen name="Finance" component={FinanceScreen} options={{ title: 'Finances' }} />}
+      {can(role, 'FinanceForm') && <MoreStackNav.Screen name="FinanceForm" component={FinanceForm}
+        options={({ route }) => ({ title: route.params.expense ? 'Nouvelle dépense' : 'Nouvelle recette' })} />}
+      {can(role, 'Parcels') && <MoreStackNav.Screen name="Parcels" component={ParcelList} options={{ title: 'Colis' }} />}
+      {can(role, 'Itineraries') && <MoreStackNav.Screen name="Itineraries" component={ItineraryList} options={{ title: 'Itinéraires' }} />}
+      {can(role, 'ItineraryForm') && <MoreStackNav.Screen name="ItineraryForm" component={ItineraryForm}
+        options={({ route }) => ({ title: route.params?.id ? 'Modifier la ligne' : 'Nouvelle ligne' })} />}
+      {can(role, 'MySalaries') && <MoreStackNav.Screen name="MySalaries" component={MySalariesScreen} options={{ title: 'Mes salaires' }} />}
+      {can(role, 'DriverProfile') && <MoreStackNav.Screen name="DriverProfile" component={MyDriverScreen} options={{ title: 'Mon dossier chauffeur' }} />}
+      {can(role, 'Chauffeurs') && <MoreStackNav.Screen name="Chauffeurs" component={ChauffeurNavigator} options={{ headerShown: false }} />}
+      {can(role, 'Succursales') && <MoreStackNav.Screen name="Succursales" component={SuccursaleNavigator} options={{ headerShown: false }} />}
+      {can(role, 'Abonnements') && <MoreStackNav.Screen name="Abonnements" component={AbonnementsScreen} options={{ title: 'Abonnements' }} />}
+      {can(role, 'Users') && <MoreStackNav.Group>
+        <MoreStackNav.Screen name="Users" component={UserListScreen} options={{ title: 'Utilisateurs' }} />
+        <MoreStackNav.Screen name="UserDetail" component={UserDetailScreen} options={{ title: 'Compte utilisateur' }} />
+        <MoreStackNav.Screen name="UserForm" component={UserFormScreen}
+          options={({ route }) => ({ title: route.params?.account ? 'Modifier le compte' : 'Nouvel utilisateur' })} />
+      </MoreStackNav.Group>}
     </MoreStackNav.Navigator>
   );
 };
@@ -143,12 +185,14 @@ const AgenceNavigator = () => {
       <AgenceStack.Screen name="AgenceList" component={AgenceListScreen} options={{ headerShown: false }} />
       <AgenceStack.Screen name="AgenceDetail" component={AgenceDetailScreen} options={{title: 'Agence détail',headerShown: true }} />
       <AgenceStack.Screen name="AgenceForm" component={AgenceFormScreen} options = {{headerShown: false}} />
+      <AgenceStack.Screen name="Abonnements" component={AbonnementsScreen} options={{ title: 'Abonnement', headerShown: true }} />
     </AgenceStack.Navigator>
   );
 };
 
 // 🚗 Stack pour les véhicules
 const VehiculeNavigator = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   return (
     <VehiculeStack.Navigator
@@ -160,11 +204,12 @@ const VehiculeNavigator = () => {
     >
       <VehiculeStack.Screen name="VehiculeList" component={VehiculeListScreen} options={{ headerShown: false }} />
       <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ headerShown: true, title:'Véhicule détail' }} />
-      <VehiculeStack.Screen name="VehiculeForm" component={VehiculeFormScreen} options={{ headerShown: false }} />
+      {can(role, 'VehiculeForm') && <VehiculeStack.Screen name="VehiculeForm" component={VehiculeFormScreen} options={{ headerShown: false }} />}
     </VehiculeStack.Navigator>
   );
 };
 const CourseNavigator = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   return (
     <CourseStack.Navigator
@@ -175,8 +220,9 @@ const CourseNavigator = () => {
       }}
     >
       <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ headerShown: false }} />
-      <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: false,  }} />
-      <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', headerShown:false }} />
+      <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />
+      <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: true, title: "Détail de la course" }} />
+      {can(role, 'CourseForm') && <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', headerShown:false }} />}
     </CourseStack.Navigator>
   );
 };
@@ -192,13 +238,14 @@ const ChauffeurNavigator = () => {
       }}
     >
       <ChauffeurStack.Screen name="ChauffeurList" component={ChauffeurListScreen} options={{ headerShown: false }} />
-      <ChauffeurStack.Screen name="ChauffeurDetail" component={ChauffeurDetailScreen} options={{ headerShown: false }} />
-      <ChauffeurStack.Screen name="ChauffeurForm" component={ChauffeurFormScreen} options={{title: 'Nouveau chauffeur',headerShown: false}} />
+      <ChauffeurStack.Screen name="ChauffeurDetail" component={ChauffeurDetailScreen} options={{ title: "Fiche chauffeur", headerShown: true }} />
+      <ChauffeurStack.Screen name="ChauffeurForm" component={ChauffeurFormScreen} options={({ route }) => ({ title: route.params?.chauffeur ? 'Dossier chauffeur' : 'Nouveau chauffeur', headerShown: true })} />
     </ChauffeurStack.Navigator>
   );
 };
 
 const SuccursaleNavigator = () => {
+  const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   return (
     <SuccursaleStack.Navigator
@@ -208,9 +255,9 @@ const SuccursaleNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <SuccursaleStack.Screen name="SuccursaleList" component={SuccursaleListScreen} options={{ headerShown: false }} />
-      <SuccursaleStack.Screen name="SuccursaleDetail" component={SuccursaleDetailScreen} options={{ headerShown: false }} />
-      <SuccursaleStack.Screen name="SuccursaleForm" component={SuccursaleFormScreen} options={{ headerShown: false }} />
+      <SuccursaleStack.Screen name="SuccursaleList" component={SuccursaleListScreen} options={{ title: "Succursales" }} />
+      <SuccursaleStack.Screen name="SuccursaleDetail" component={SuccursaleDetailScreen} options={{ title: "Succursale" }} />
+      {can(role, 'SuccursaleForm') && <SuccursaleStack.Screen name="SuccursaleForm" component={SuccursaleFormScreen} options={{ headerShown: false }} />}
     </SuccursaleStack.Navigator>
   );
 };
@@ -230,6 +277,7 @@ const ProfileNavigator = () => {
         component={ProfileScreen}
         options={{ title: 'Mon profil' }}
       />
+      <ProfileStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Mot de passe' }} />
     </ProfileStack.Navigator>
   );
 };
@@ -263,20 +311,10 @@ const tabIcons: Record<keyof MainTabParamList, IconName> = {
   More: 'dots-horizontal',
 };
 
-//Definition de role par autorisé par tab
-
-const tabRoleConfig: Record<keyof MainTabParamList, RoleEnum[]> = {
-  Dashboard: ['superAdmin', 'adminAgence', 'dispatcher'],
-  Agences: ['superAdmin',],                          // AdminAgence ne crée PAS d'agences
-  Vehicules: ['superAdmin', 'adminAgence', 'dispatcher', 'chauffeur'],
-  Courses: ['superAdmin', 'adminAgence', 'dispatcher', 'chauffeur'],
-  More: ['superAdmin', 'adminAgence', 'dispatcher'],
-};
-
 const MainNavigator = () => {
   const theme = useThemeColors();
-  const {role} = useAuthStore();
-  const DashboardComponent = role === 'adminAgence' ? AdminAgenceDashboardScreen : DashboardScreen;
+  const role = useAuthStore(state => state.role);
+  const DashboardComponent = role === 'adminAgence' ? AdminAgenceDashboardScreen : role === 'superAdmin' ? DashboardScreen : OperationsScreen;
 
   const allTabs = [
     { name: 'Dashboard' as const, component: DashboardComponent, icon: 'view-dashboard', title: 'Tableau de bord' },
@@ -286,10 +324,12 @@ const MainNavigator = () => {
     { name: 'More' as const, component: MoreNavigator, icon: 'dots-horizontal', title: 'Plus' },
   ];
 
-  const visibleTabs = allTabs.filter(tab => {
-    const allowedRoles = tabRoleConfig[tab.name];
-    return allowedRoles.includes(role as RoleEnum);
-  });
+  const visibleTabs = allTabs.filter(tab => can(role, tab.name));
+
+  // Garder la déconnexion accessible sans accorder de droits supplémentaires.
+  if (visibleTabs.length === 0) {
+    return <ProfileScreen />;
+  }
 
   return (
     <MainTab.Navigator

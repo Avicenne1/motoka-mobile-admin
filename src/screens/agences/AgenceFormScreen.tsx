@@ -26,6 +26,8 @@ type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 interface FormErrors {
   nom?: string;
+  slug?: string;
+  ExpirationDate?: string;
   email?: string;
   telephone?: string;
   adresse?: string;
@@ -48,7 +50,9 @@ const AgenceFormScreen = () => {
     email: editingAgence?.email || '',
     telephone: editingAgence?.telephone || '',
     adresse: editingAgence?.adresse || '',
-    plan_enum: (editingAgence?.plan_enum as PlanEnum | 'business' | 'enterprise' | 'starter'),
+    plan_enum: editingAgence?.plan_enum ?? 'starter',
+    slug: editingAgence?.slug ?? '',
+    expiration: editingAgence?.ExpirationDate?.slice(0, 10) ?? '',
   });
 
   const planOptions : {value: PlanEnum, label:string; icon?: IconName}[]= [
@@ -58,7 +62,7 @@ const AgenceFormScreen = () => {
   ];
 
   const generateSlug = (nom: string) =>
-  nom.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
 
   const validate = (): boolean => {
@@ -74,61 +78,51 @@ const AgenceFormScreen = () => {
       newErrors.email = 'L\'email n\'est pas valide';
     }
 
-    if (formData.telephone && !/^[0-9\s+]{8,}$/.test(formData.telephone)) {
+    if (!/^\+?\d{8,19}$/.test(formData.telephone.replace(/\s/g, ''))) {
       newErrors.telephone = 'Le téléphone n\'est pas valide';
     }
 
+    if (formData.nom.trim().length > 50) newErrors.nom = '50 caractères maximum';
+    if (formData.adresse.trim().length > 50) newErrors.adresse = '50 caractères maximum';
+    const slug = formData.slug.trim() || generateSlug(formData.nom.trim());
+    if (!/^[a-z0-9_-]{1,50}$/.test(slug)) newErrors.slug = 'Utilisez des lettres minuscules, chiffres, tirets ou _';
+    const date = formData.expiration.trim();
+    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date)) newErrors.ExpirationDate = 'Date invalide';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const createMutation = useMutation({
-    mutationFn: agencesApi.create,
-    onSuccess: () => {
+  const save = useMutation({
+    mutationFn: (data: Parameters<typeof agencesApi.create>[0]) =>
+      editingAgence ? agencesApi.update(editingAgence.Idagence, data) : agencesApi.create(data),
+    onSuccess: agency => {
       queryClient.invalidateQueries({ queryKey: ['agences'] });
-      navigation.goBack();
+      queryClient.invalidateQueries({ queryKey: ['abonnements', 'agence', agency.Idagence] });
+      queryClient.invalidateQueries({ queryKey: ['agence', agency.Idagence] });
+      if (editingAgence) navigation.goBack();
+      else navigation.replace('AgenceDetail', { agenceId: agency.Idagence });
     },
   });
-
-  const updateMutation = useMutation({
-    mutationFn: (data: Partial<Agence>) => agencesApi.update(editingAgence!.Idagence, data),
-    
-  });
-  
 
   const handleSubmit = () => {
     if (!validate()) return;
 
     const data = {
       nom: formData.nom.trim(),
-      slug: isEditing ? editingAgence?.slug : generateSlug(formData.nom.trim()),
+      slug: formData.slug.trim() || generateSlug(formData.nom.trim()),
       email: formData.email.trim(),
-      telephone: formData.telephone.trim() || undefined,
-      adresse: formData.adresse.trim() || undefined,
+      telephone: formData.telephone.replace(/\s/g, ''),
+      ExpirationDate: formData.expiration.trim() || null,
+      adresse: formData.adresse.trim() || null,
       plan_enum: formData.plan_enum as PlanEnum,
     };
 
-    if (isEditing) {
-      updateMutation.mutate(data, {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: ['agences'] });
-          queryClient.invalidateQueries({ queryKey: ['agence', editingAgence!.Idagence] });
-          navigation.navigate('AgenceDetail', { agenceId: editingAgence!.Idagence }); 
-        },
-      });
-    } else {
-      createMutation.mutate(data, {
-        onSuccess: (newAgence) => {
-          queryClient.invalidateQueries({ queryKey: ['agences'] });
-          navigation.navigate('AgenceDetail', { agenceId: newAgence.Idagence }); 
-        },
-      });
-    }
-
+    save.mutate(data);
   };
 
-  const isPending = createMutation.isPending || updateMutation.isPending;
-  const errorMessage = createMutation.error?.message || updateMutation.error?.message;
+  const isPending = save.isPending;
+  const errorMessage = save.error?.message;
 
   return (
     <KeyboardAvoidingView
@@ -171,6 +165,9 @@ const AgenceFormScreen = () => {
             error={errors.nom}
           />
 
+          <FormField label="Identifiant" icon="link" value={formData.slug}
+            placeholder={generateSlug(formData.nom) || 'Généré à partir du nom'} autoCapitalize="none"
+            onChangeText={slug => setFormData({ ...formData, slug })} error={errors.slug} />
           <FormField
             label="Email"
             icon="email"
@@ -189,7 +186,7 @@ const AgenceFormScreen = () => {
             value={formData.telephone}
             onChangeText={(text) => setFormData({ ...formData, telephone: text })}
             placeholder="993820502"
-            keyboardType="phone-pad"
+            keyboardType="phone-pad" required
             error={errors.telephone}
           />
 
@@ -201,6 +198,9 @@ const AgenceFormScreen = () => {
             placeholder="Rue 10, Beni"
             error={errors.adresse}
           />
+          <FormField label="Expiration (facultatif)" icon="calendar" value={formData.expiration}
+            placeholder="AAAA-MM-JJ" onChangeText={expiration => setFormData({ ...formData, expiration })}
+            error={errors.ExpirationDate} />
           <SelectField
             label="Formule d'abonnement"
             value={formData.plan_enum}

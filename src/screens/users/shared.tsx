@@ -1,0 +1,61 @@
+import React from 'react';
+import { Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { agencesApi } from '../../api/agences';
+import { succursalesApi } from '../../api/succursales';
+import { useThemeColors } from '../../stores/themeStore';
+import { useAuthStore } from '../../stores/authStore';
+import SelectField from '../../components/forms/SelectField';
+
+export function refreshAccounts(client: QueryClient) {
+  for (const key of ['finance', 'users', 'agences', 'agence', 'succursales', 'succursale', 'responsables', 'chauffeurs', 'chauffeur', 'abonnements']) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
+}
+
+export function ScopeFields({ agency, branch, onAgency, onBranch, filter = false, hideBranch = false, lockAgency = false, branchLabel = 'Succursale', requiredBranch = false }: {
+  agency: string; branch: string; onAgency: (value: string) => void; onBranch: (value: string) => void;
+  branchLabel?: string; filter?: boolean; lockAgency?: boolean; hideBranch?: boolean; requiredBranch?: boolean;
+}) {
+  const root = useAuthStore(s => s.role === 'superAdmin');
+  const agencies = useQuery({ queryKey: ['agences', 'all'], queryFn: agencesApi.getAllAgences, enabled: root });
+  const branches = useQuery({
+    queryKey: ['succursales', 'options', agency], enabled: !!agency && !hideBranch,
+    queryFn: async () => {
+      const first = await succursalesApi.getAll(1, Number(agency));
+      const items = [...first.data];
+      for (let page = 2; page <= first.last_page; page++) {
+        items.push(...(await succursalesApi.getAll(page, Number(agency))).data);
+      }
+      return items;
+    },
+  });
+  return <>
+    {root && !lockAgency && <SelectField label="Agence" value={agency} required={!filter} error={agencies.error?.message}
+      onSelect={onAgency} options={[
+        ...(filter ? [{ value: '', label: 'Toutes les agences' }] : []),
+        ...(agencies.data ?? []).map(a => ({ value: String(a.Idagence), label: a.nom })),
+      ]} />}
+    {!!agency && !hideBranch && <SelectField label={branchLabel} value={branch} onSelect={onBranch}
+      required={requiredBranch} error={branches.error?.message || (requiredBranch && branches.data?.length === 0 ? 'Créez d’abord une succursale dans cette agence.' : undefined)}
+      options={[
+        ...(requiredBranch ? [] : [{ value: '', label: filter ? 'Toutes les succursales' : 'Sans succursale' }]),
+        ...(branches.data ?? []).map(b => ({ value: String(b.Idsuccursale), label: b.nom + ' · ' + b.ville })),
+      ]} />}
+  </>;
+}
+
+export function Action({ label, onPress, danger, disabled }: { label: string; onPress: () => void; danger?: boolean; disabled?: boolean }) {
+  const theme = useThemeColors();
+  return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress}
+    style={[styles.button, { backgroundColor: danger ? theme.error : theme.primary, opacity: disabled ? 0.55 : 1 }]}>
+    <Text style={{ color: '#fff', fontWeight: '600' }}>{label}</Text>
+  </TouchableOpacity>;
+}
+
+export const styles = StyleSheet.create({
+  page: { padding: 16, gap: 12, paddingBottom: 48 },
+  card: { padding: 16, borderRadius: 14, gap: 6 },
+  heading: { fontSize: 18, fontWeight: '700' },
+  button: { padding: 14, alignItems: 'center', borderRadius: 12 },
+});

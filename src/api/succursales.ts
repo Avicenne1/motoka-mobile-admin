@@ -1,51 +1,33 @@
-// src/api/succursales.ts
-import { apiClient, handleApiError } from './client';
-import { Succursale, PaginatedResponse } from '../types/models';
-import { AxiosError } from 'axios';
+import { pageOf } from './response';
+import { apiClient } from './client';
+import type { Succursale, PaginatedResponse, User } from '../types/models';
 
-export interface CreateSuccursaleRequest {
-  nom: string;
-  agence_id: number;
-  adresse: string;
-  telephone: string;
-  manager_id?: number;
-}
-
-export interface UpdateSuccursaleRequest {
-  nom?: string;
-  adresse?: string;
-  telephone?: string;
-  manager_id?: number | null;
-}
+export type BranchFields = Pick<Succursale, 'nom' | 'ville' | 'adresse' | 'telephone' | 'Idmanager'>;
+export type CreateSuccursaleRequest = BranchFields & { Idagence: number };
+export type Responsible = Pick<User, 'id' | 'name' | 'email'>;
 
 export const succursalesApi = {
-  getAll: async (page = 1, agenceId?: number): Promise<PaginatedResponse<Succursale>> => {
-    try {
-      const params: Record<string, number | string> = { page };
-      if (agenceId) params.agence_id = agenceId;
-      const response = await apiClient.get<PaginatedResponse<Succursale>>('/succursales', { params });
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
-    }
+  async getAll(page = 1, Idagence?: number, q?: string) {
+    const response = await apiClient.get<PaginatedResponse<Succursale>>('/succursales', {
+      params: { page, Idagence, q },
+    });
+    return pageOf(response.data);
   },
-
-  getById: async (id: number): Promise<Succursale> => {
-    const response = await apiClient.get<Succursale>(`/succursales/${id}`);
-    return response.data;
+  async managers(Idagence: number, Idsuccursale?: number) {
+    return (await apiClient.get<Responsible[]>('/succursales/responsables', {
+      params: { Idagence, Idsuccursale },
+    })).data;
   },
-
-  create: async (data: CreateSuccursaleRequest): Promise<Succursale> => {
-    const response = await apiClient.post<Succursale>('/succursales', data);
-    return response.data;
+  async getById(id: number) {
+    return (await apiClient.get<Succursale>('/succursales/' + id)).data;
   },
-
-  update: async (id: number, data: UpdateSuccursaleRequest): Promise<Succursale> => {
-    const response = await apiClient.put<Succursale>(`/succursales/${id}`, data);
-    return response.data;
+  async create(data: CreateSuccursaleRequest) {
+    return (await apiClient.post<Succursale>('/succursales', data)).data;
   },
-
-  delete: async (id: number): Promise<void> => {
-    await apiClient.delete(`/succursales/${id}`);
+  async update(id: number, data: Partial<BranchFields>) {
+    return (await apiClient.put<Succursale>('/succursales/' + id, data)).data;
+  },
+  async delete(id: number) {
+    await apiClient.delete('/succursales/' + id);
   },
 };

@@ -1,3 +1,4 @@
+import { pageOf } from './response';
 // src/api/agences.ts
 import { apiClient, handleApiError } from './client';
 import { Agence, PaginatedResponse, ApiError, AgenceDetail, User, CreateAdminAgenceResponse, CreateAdminAgenceRequest } from '../types/models';
@@ -6,27 +7,23 @@ import { AxiosError } from 'axios';
 export interface CreateAgenceRequest {
   nom: string;
   email: string;
-  telephone?: string;
-  adresse?: string;
-  ville?: string;
+  telephone: string;
+  adresse: string | null;
+  slug: string;
+  plan_enum: Agence["plan_enum"];
+  ExpirationDate: string | null;
 }
 
-export interface UpdateAgenceRequest {
-  nom?: string;
-  email?: string;
-  telephone?: string;
-  adresse?: string;
-  statut_enum?: 'actif' | 'suspendu' | 'ferme';
-}
+export type UpdateAgenceRequest = Partial<CreateAgenceRequest>;
 
 export const agencesApi = {
-  getAll: async (page = 1, statut?:string): Promise<PaginatedResponse<Agence>> => {
+  getAll: async (page = 1, statut?: string, q?: string, plan?: string): Promise<PaginatedResponse<Agence>> => {
     try {
       const response = await apiClient.get<PaginatedResponse<Agence>>(
         `/agences`,
-        { params: { page, statut_enum: statut } }
+        { params: { page, statut_enum: statut, q, plan_enum: plan } }
       );
-      return response.data;
+      return pageOf(response.data);
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -57,8 +54,8 @@ export const agencesApi = {
 
   create: async (data: CreateAgenceRequest): Promise<Agence> => {
     try {
-      const response = await apiClient.post<Agence>('/agences', data);
-      return response.data;
+      const response = await apiClient.post<{ agence: Agence }>('/agences', data);
+      return response.data.agence;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -66,8 +63,8 @@ export const agencesApi = {
 
   update: async (id: number, data: UpdateAgenceRequest): Promise<Agence> => {
     try {
-      const response = await apiClient.put<Agence>(`/agences/${id}`, data);
-      return response.data;
+      const response = await apiClient.put<{ agence: Agence }>(`/agences/${id}`, data);
+      return response.data.agence;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }
@@ -92,8 +89,8 @@ export const agencesApi = {
 
   updateStatus: async (id: number, statut_enum: 'actif' | 'suspendu' | 'ferme'): Promise<Agence> => {
     try {
-      const response = await apiClient.put<Agence>(`/agences/${id}`, { statut_enum });
-      return response.data;
+      const response = await apiClient.put<{ agence: Agence }>(`/agences/${id}`, { statut_enum });
+      return response.data.agence;
     } catch (error) {
       throw new Error(handleApiError(error as AxiosError));
     }

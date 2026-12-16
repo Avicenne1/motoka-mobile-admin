@@ -1,3 +1,5 @@
+import { can } from '../../navigation/access';
+import { useAuthStore } from '../../stores/authStore';
 
 // src/screens/vehicules/VehiculeListScreen.tsx
 import React, { useState } from 'react';
@@ -9,11 +11,10 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Modal,
   TextInput,
   ScrollView,
 } from 'react-native';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { vehiculesApi } from '../../api/vehicules';
 import { Vehicule, TypeVehiculeEnum } from '../../types/models';
@@ -26,15 +27,15 @@ import { VehiculeStackParamList } from '../../navigation/AppNavigator';
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
 
-const VehiculeItem = ({ 
-  vehicule, 
-  onPress 
-}: { 
-  vehicule: Vehicule; 
+const VehiculeItem = ({
+  vehicule,
+  onPress
+}: {
+  vehicule: Vehicule;
   onPress: () => void;
 }) => {
   const theme = useThemeColors();
-  
+
   const statusColors = {
     disponible: theme.success,
     en_mission: theme.info,
@@ -44,12 +45,12 @@ const VehiculeItem = ({
 
   const typeIcons: Record<TypeVehiculeEnum, IconName>= {
     taxi: 'taxi',
-    bus: 'bus',
+    bus: 'bus', minibus: 'bus',
     camion: 'truck-delivery',
     moto: 'motorbike',
-    
+
   };
-  
+
 
   return (
     <TouchableOpacity
@@ -74,7 +75,7 @@ const VehiculeItem = ({
             {vehicule.statut}
           </Text>
         </View>
-      </View> 
+      </View>
       <View style={styles.itemFooter}>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="gauge" size={12} /> {vehicule.kilometrage?.toLocaleString() || '0'} km
@@ -88,61 +89,24 @@ const VehiculeItem = ({
 };
 
 const VehiculeListScreen = () => {
+  const role = useAuthStore(state => state.role);
   const navigation = useNavigation<NativeStackNavigationProp<VehiculeStackParamList>>();
   const theme = useThemeColors();
-  const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newVehicule, setNewVehicule] = useState({
-    immatriculation: '',
-    TypeVehicule: 'taxi' as TypeVehiculeEnum,
-    marque: '',
-    modele: '',
-    Capacite: '',
-    Idagence: '',
+  const [filterStatus, setFilterStatus] = useState<string>();
+  const [search, setSearch] = useState('');
+  const [q, setQuery] = useState('');
+  React.useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const { data, isLoading, error, refetch, isRefetching, isFetching, hasNextPage, fetchNextPage } = useInfiniteQuery({
+    queryKey: ['vehicules', 'list', filterStatus, q],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => vehiculesApi.getAll(pageParam, filterStatus, q),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['vehicules', page, filterStatus],
-    queryFn: () => vehiculesApi.getAll(page, filterStatus),
-  });
-
-
-  const createMutation = useMutation({
-    mutationFn: vehiculesApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['vehicules'] });
-      setModalVisible(false);
-      setNewVehicule({
-        immatriculation: '',
-        TypeVehicule: 'taxi',
-        marque: '',
-        modele: '',
-        Capacite: '',
-        Idagence: '',
-      });
-    },
-  });
-
-  const vehicules = data?.data || [];
-
-  const loadMore = () => {
-    if (data && page < data.last_page) {
-      setPage(page + 1);
-    }
-  };
-
-  const handleCreate = () => {
-    createMutation.mutate({
-      immatriculation: newVehicule.immatriculation,
-      TypeVehicule: newVehicule.TypeVehicule,
-      marque: newVehicule.marque || undefined,
-      modele: newVehicule.modele || undefined,
-      Capacite: newVehicule.Capacite ? parseInt(newVehicule.Capacite) : undefined,
-      Idagence: parseInt(newVehicule.Idagence)
-    });
-  };
+  const vehicules = data?.pages.flatMap(page => page.data) ?? [];
+  const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
 
   const filterButtons = [
     { label: 'Tous', value: undefined },
@@ -166,19 +130,21 @@ const VehiculeListScreen = () => {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
         <Text style={[styles.headerTitle, { color: theme.text }]}>Véhicules</Text>
-        <TouchableOpacity 
-          style={[styles.addButton, { backgroundColor: theme.primary }]} 
+        {can(role, 'VehiculeForm') && <TouchableOpacity
+          style={[styles.addButton, { backgroundColor: theme.primary }]}
           onPress={() => navigation.navigate('VehiculeForm')}
         >
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
 
-      {/* Filters */}
+      <TextInput placeholder="Plaque, marque ou modèle" value={search} onChangeText={setSearch} maxLength={100}
+        placeholderTextColor={theme.textMuted} style={{ backgroundColor: theme.surface, color: theme.text, padding: 12, margin: 12, borderRadius: 12 }} />
+      {error && <Text style={{ color: theme.error }} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
       <View style={styles.filterWrapper}>
-        <ScrollView  
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterContent}
         >
           {filterButtons.map((btn) => (
@@ -186,14 +152,14 @@ const VehiculeListScreen = () => {
               key={btn.label}
               style={[
                 styles.filterButton,
-                { 
+                {
                   backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
                   borderColor: theme.border,
                 },
               ]}
             onPress={() => {
               if (filterStatus !== btn.value) {
-                setPage(1);
+
               }
               setFilterStatus(btn.value);
             }}
@@ -209,14 +175,14 @@ const VehiculeListScreen = () => {
         </ScrollView>
       </View>
 
-      {(isLoading || isRefetching) ? (
+      {isLoading ? (
         <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
       ) : (
         <FlatList
           data={vehicules}
           keyExtractor={(item) => item.id.toString()}
           renderItem={({ item }) => (
-            <VehiculeItem vehicule={item} onPress={() => 
+            <VehiculeItem vehicule={item} onPress={() =>
               navigation.navigate('VehiculeDetail', { vehiculeId: item.id})
             } />
           )}
@@ -227,137 +193,33 @@ const VehiculeListScreen = () => {
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={error ? null : renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
       )}
 
-      {/* Create Modal */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                Nouveau véhicule
-              </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <MaterialCommunityIcons name="close" size={24} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
 
-              <ScrollView style={styles.modalBody}>
-                <Text style={[styles.label, { color: theme.textSecondary }]}>Immatriculation *</Text>
-                <TextInput
-                  style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                  value={newVehicule.immatriculation}
-                  onChangeText={(text) => setNewVehicule({ ...newVehicule, immatriculation: text })}
-                  placeholder="AB-123-CD"
-                  placeholderTextColor={theme.textMuted}
-                  autoCapitalize="characters"
-                />
-
-                <Text style={[styles.label, { color: theme.textSecondary }]}>Type *</Text>
-                <View style={styles.typeSelector}>
-                  {(['taxi', 'bus', 'camion', 'moto'] as TypeVehiculeEnum[]).map((type) => (
-                    <TouchableOpacity
-                      key={type}
-                      style={[
-                        styles.typeButton,
-                        {
-                          backgroundColor: newVehicule.TypeVehicule === type ? theme.primary : theme.background,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                      onPress={() => setNewVehicule({ ...newVehicule, TypeVehicule: type })}
-                    >
-                      <Text style={[
-                        styles.typeText,
-                        { color: newVehicule.TypeVehicule === type ? '#fff' : theme.text },
-                      ]}>
-                        {type}
-                      </Text>
-                    </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Marque</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newVehicule.marque}
-                onChangeText={(text) => setNewVehicule({ ...newVehicule, marque: text })}
-                placeholder="Mercedes"
-                placeholderTextColor={theme.textMuted}
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Modèle</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newVehicule.modele}
-                onChangeText={(text) => setNewVehicule({ ...newVehicule, modele: text })}
-                placeholder="Sprinter"
-                placeholderTextColor={theme.textMuted}
-              />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Capacité</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newVehicule.Capacite}
-                onChangeText={(text) => setNewVehicule({ ...newVehicule, Capacite: text })}
-                placeholder="1500"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Agence ID *</Text>
-              <TextInput
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
-                value={newVehicule.Idagence}
-                onChangeText={(text) => setNewVehicule({ ...newVehicule, Idagence: text })}
-                placeholder="1"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
-              />
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.submitButton, { backgroundColor: theme.primary }]}
-              onPress={handleCreate}
-              disabled={createMutation.isPending || !newVehicule.immatriculation}
-            >
-              {createMutation.isPending ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.submitButtonText}>Créer</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    padding: 16, 
-    borderBottomWidth: 1 
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1
   },
   headerTitle: { fontSize: 20, fontWeight: 'bold' },
   addButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   filterWrapper: { paddingVertical: 8, backgroundColor: 'transparent' },
   filterContent: { paddingHorizontal: 12, gap: 8 },
-  filterButton: { 
-    paddingHorizontal: 14, 
-    paddingVertical: 6, 
-    borderRadius: 20, 
+  filterButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
     borderWidth: 1,
     marginRight: 8,
   },
@@ -377,36 +239,6 @@ const styles = StyleSheet.create({
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
   loader: { flex: 1, justifyContent: 'center' },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold' },
-  modalBody: { marginBottom: 20 },
-  label: { fontSize: 14, marginBottom: 6, marginTop: 12 },
-  input: { 
-    height: 48, 
-    borderWidth: 1, 
-    borderRadius: 10, 
-    paddingHorizontal: 12, 
-    fontSize: 16 
-  },
-  typeSelector: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  typeButton: { 
-    paddingHorizontal: 16, 
-    paddingVertical: 8, 
-    borderRadius: 8, 
-    borderWidth: 1,
-    minWidth: 70,
-    alignItems: 'center',
-  },
-  typeText: { fontSize: 14, fontWeight: '500' },
-  submitButton: { 
-    height: 50, 
-    borderRadius: 12, 
-    justifyContent: 'center', 
-    alignItems: 'center' 
-  },
-  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
 
 export default VehiculeListScreen;
