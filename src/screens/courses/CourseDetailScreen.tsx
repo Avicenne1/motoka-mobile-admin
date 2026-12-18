@@ -46,6 +46,7 @@ const StatusBadge = ({ status }: { status: StatutCourseEnum }) => {
 };
 
 const CourseDetailScreen = () => {
+  const branch = useAuthStore(s => s.user?.Idsuccursale);
   const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   const route = useRoute();
@@ -59,8 +60,8 @@ const CourseDetailScreen = () => {
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [assignType, setAssignType] = useState<'chauffeur' | 'vehicule' | null>(null);
 
-  const { data: course, isLoading } = useQuery({
-    queryKey: ['course', courseId],
+  const { data: course, isLoading, error: courseError, refetch } = useQuery({
+    queryKey: ['course', courseId], refetchInterval: 20000,
     queryFn: () => coursesApi.getById(courseId),
   });
 
@@ -86,6 +87,11 @@ const CourseDetailScreen = () => {
     onError: e => Alert.alert('Tarif inchangé', e.message),
   });
 
+  const signal = useMutation({
+    mutationFn: (step: 'depart' | 'arrivee') => coursesApi.signal(courseId, step),
+    onError: e => Alert.alert('Signalement impossible', e.message),
+    onSettled: () => Promise.all(['course', 'courses'].map(key => queryClient.invalidateQueries({ queryKey: [key] }))),
+  });
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutCourseEnum }) =>
       coursesApi.update(id, { statut_enum: status, mode_paiement: status === 'termine' ? method : undefined,
@@ -96,7 +102,7 @@ const CourseDetailScreen = () => {
       Alert.alert('Changement impossible', e.message);
     },
     onSuccess: () => {
-      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule', 'colis', 'finance']) {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'chauffeur-salaires', 'vehicules', 'vehicule', 'colis', 'finance']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
@@ -150,12 +156,22 @@ const CourseDetailScreen = () => {
   if (!course) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
-        <MaterialCommunityIcons name="routes" size={64} color={theme.textMuted} />
-        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Course non trouvée</Text>
+        <MaterialCommunityIcons name="map-marker-path" size={64} color={theme.textMuted} />
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{courseError?.message ?? 'Course non trouvée'}</Text>
+        <Action label="Réessayer" onPress={() => refetch()} />
       </View>
     );
   }
 
+  const driver = role === 'chauffeur';
+  const origin = !driver && (role !== 'adminSuccursale' || branch === course.Idsuccursale);
+  const destination = !driver && (role !== 'adminSuccursale' || branch === (course.Idsuccursale_arrivee ?? course.Idsuccursale));
+  const waiting = course.statut_enum === 'en_attente';
+  const live = waiting || course.statut_enum === 'en_cours';
+  const manage = role !== 'dispatcher' && live && (waiting ? origin : destination);
+  const reported = waiting ? course.depart_signale_le : course.arrivee_signale_le;
+  const title = waiting ? 'le départ' : 'l’arrivée';
+  const stamp = (value: string) => new Date(value).toLocaleString('fr-FR');
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView style={styles.scrollView}>
@@ -175,7 +191,7 @@ const CourseDetailScreen = () => {
             </View>
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
-              disabled={course.statut_enum === 'termine' || course.statut_enum === 'annulee'}
+              disabled={!manage}
               onPress={() => setStatusModalVisible(true)}
             >
               <StatusBadge status={course.statut_enum} />
@@ -201,24 +217,35 @@ const CourseDetailScreen = () => {
           </View>
 
           <Text style={{ color: theme.textSecondary }}>{course.departureTime ? new Date(course.departureTime).toLocaleString('fr-FR') : 'Départ non planifié'} · {course.passengers ?? 0} passagers prévus</Text>
-          <Text style={{ color: theme.textSecondary }}>{course.type_course} · {course.poids_total ?? 0} kg {course.load}</Text>
+          <Text style={{ color: theme.textSecondary }}><MaterialCommunityIcons name="package-variant-closed" size={16} color={theme.textSecondary} /> {course.type_course} · {course.poids_total ?? 0} kg {course.load}</Text>
           <View style={styles.quickStats}>
-            <QuickStat icon="map-marker-distance" label="Distance" value={`${course.Distance_Km || 'N/A'} km`} />
-            <QuickStat icon="cash" label="Prix estimé" value={`${course.PrixEstime?.toLocaleString() || 'N/A'} CDF`} />
-            <QuickStat icon="cash-check" label="Prix réel" value={`${course.PrixReel?.toLocaleString() || 'N/A'} CDF`} />
+            <QuickStat icon="map-marker-distance" label="Distance" value={`${course.Distance_Km ?? 'N/A'} km`} />
+            <QuickStat icon="cash" label="Prix estimé" value={`${course.PrixEstime?.toLocaleString() ?? 'N/A'} CDF`} />
+            <QuickStat icon="cash-check" label="Prix réel" value={`${course.PrixReel?.toLocaleString() ?? 'N/A'} CDF`} />
           </View>
         </View>
 
-        {course.type_course !== 'colis' && <Action label="Passagers et billets" onPress={() => navigation.navigate('Tickets', { courseId })} />}
-        {course.statut_enum === 'en_attente' && can(role, 'CourseForm') &&
+        <View style={[styles.headerCard, { backgroundColor: theme.surface, gap: 8 }]}>
+          <Text style={{ color: theme.text, fontWeight: 'bold' }}>{course.origine?.nom ?? course.AdresseDepart} → {course.destination?.nom ?? course.AdresseArrive}</Text>
+          {([['Départ', course.depart_signale_le, course.depart_confirme_le], ['Arrivée', course.arrivee_signale_le, course.arrivee_confirme_le]] as const)
+            .map(([name, sent, confirmed]) => <Text key={name} style={{ color: theme.text }}>{name}
+              {sent ? ' · Signalement du chauffeur ' + stamp(sent) : ''}
+              {confirmed ? ' · Confirmation ' + stamp(confirmed) : sent && live ? ' · En attente de confirmation' : ' · Non renseigné'}</Text>)}
+          {driver && live && !reported && <Action label={'Signaler ' + title} disabled={signal.isPending}
+            onPress={() => Alert.alert('Signaler ' + title + ' ?', 'L’heure sera enregistrée automatiquement.', [
+              { text: 'Annuler' }, { text: 'Signaler', onPress: () => signal.mutate(waiting ? 'depart' : 'arrivee') },
+            ])} />}
+        </View>
+        {origin && course.type_course !== 'colis' && <Action label="Passagers et billets" onPress={() => navigation.navigate('Tickets', { courseId })} />}
+        {origin && waiting && !reported && can(role, 'CourseForm') &&
           <Action label="Modifier la course" onPress={() => navigation.navigate('CourseForm', { course })} />}
-        {['en_attente', 'en_cours'].includes(course.statut_enum) &&
-          <Action label="Changer le statut" disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />}
+        {manage &&
+          <Action label={(reported ? 'Confirmer ' : 'Enregistrer ') + title} disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />}
         {/* Assignation Cards */}
         <View style={styles.assignSection}>
           <TouchableOpacity
             style={[styles.assignCard, { backgroundColor: theme.surface }]}
-            disabled={course.statut_enum !== 'en_attente'}
+            disabled={!origin || !waiting || !!reported}
             onPress={() => { setAssignType('chauffeur'); setAssignModalVisible(true); }}
           >
             <View style={styles.assignLeft}>
@@ -235,7 +262,7 @@ const CourseDetailScreen = () => {
 
           <TouchableOpacity
             style={[styles.assignCard, { backgroundColor: theme.surface }]}
-            disabled={course.statut_enum !== 'en_attente'}
+            disabled={!origin || !waiting || !!reported}
             onPress={() => { setAssignType('vehicule'); setAssignModalVisible(true); }}
           >
             <View style={styles.assignLeft}>
@@ -253,7 +280,7 @@ const CourseDetailScreen = () => {
 
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
-          {(['details', 'colis', 'paiement'] as const).map((tab) => (
+          {(['details', 'colis', 'paiement'] as const).filter(tab => tab === 'details' || (tab === 'colis' ? (origin || (destination && course.statut_enum === 'termine')) : !driver)).map((tab) => (
             <TouchableOpacity
               key={tab}
               style={[styles.tab, activeTab === tab && { borderBottomWidth: 2, borderBottomColor: theme.primary }]}
@@ -278,10 +305,10 @@ const CourseDetailScreen = () => {
                 <View style={styles.clientInfo}>
                   <Text style={[styles.clientName, { color: theme.text }]}>{course.client.nomClient}</Text>
                   <Text style={[styles.clientPhone, { color: theme.textSecondary }]}>
-                    <MaterialCommunityIcons name="phone" size={12} /> {course.client.telephoneClient || 'N/A'}
+                    <MaterialCommunityIcons name="phone" size={12} /> {course.client.telephoneClient ?? 'N/A'}
                   </Text>
                   <Text style={[styles.clientAddress, { color: theme.textMuted }]}>
-                    <MaterialCommunityIcons name="map-marker" size={12} /> {course.client.ville || 'N/A'}
+                    <MaterialCommunityIcons name="map-marker" size={12} /> {course.client.ville ?? 'N/A'}
                   </Text>
                 </View>
               </View>
@@ -290,10 +317,10 @@ const CourseDetailScreen = () => {
             )}
 
             <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 20 }]}>Coordonnées GPS</Text>
-            <InfoRow icon="latitude" label="Latitude départ" value={String(course.LatitudeDepart || 'N/A')} />
-            <InfoRow icon="longitude" label="Longitude départ" value={String(course.LongitudeDepart || 'N/A')} />
-            <InfoRow icon="latitude" label="Latitude arrivée" value={String(course.LatitudeArrivee || 'N/A')} />
-            <InfoRow icon="longitude" label="Longitude arrivée" value={String(course.LongitudeArrive || 'N/A')} />
+            <InfoRow icon="map-marker" label="Latitude départ" value={String(course.LatitudeDepart ?? 'N/A')} />
+            <InfoRow icon="crosshairs-gps" label="Longitude départ" value={String(course.LongitudeDepart ?? 'N/A')} />
+            <InfoRow icon="map-marker" label="Latitude arrivée" value={String(course.LatitudeArrivee ?? 'N/A')} />
+            <InfoRow icon="crosshairs-gps" label="Longitude arrivée" value={String(course.LongitudeArrive ?? 'N/A')} />
           </View>
         )}
 
@@ -305,7 +332,7 @@ const CourseDetailScreen = () => {
             <Text style={{ color: theme.text }}>Part agence · {course.montant_agence} CDF</Text>
             <Text style={{ color: theme.text }}>Part chauffeur · {course.montant_chauffeur} CDF</Text>
             <Text style={{ color: theme.text }}>Commission incluse · {course.frais_fret} CDF</Text>
-            {course.statut_enum === 'en_cours' && <View style={{ marginVertical: 12 }}>
+            {origin && course.statut_enum === 'en_cours' && <View style={{ marginVertical: 12 }}>
               <FormField label="Nouveau prix réel (CDF)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
               <Action label="Actualiser le tarif" onPress={() => fare.mutate()} disabled={fare.isPending || !/^\d+([.,]\d{1,2})?$/.test(price)} />
             </View>}
@@ -347,14 +374,14 @@ const CourseDetailScreen = () => {
       >
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.modalTitle, { color: theme.text }]}>Changer le statut</Text>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>{(reported ? 'Confirmer ' : 'Enregistrer ') + title}</Text>
             {course.statut_enum === 'en_cours' && <SelectField label="Règlement à la clôture" value={method}
               onSelect={value => setMethod(value as ModePaiementEnum)} options={[
                 { value: 'especes', label: 'Espèces' }, { value: 'carte_bancaire', label: 'Carte bancaire' },
                 { value: 'm_pesa', label: 'M-Pesa' }, { value: 'orange_money', label: 'Orange Money' },
                 { value: 'airtel_money', label: 'Airtel Money' },
               ]} />}
-            {([course.statut_enum === 'en_attente' ? 'en_cours' : 'termine', 'annulee'] as StatutCourseEnum[]).map((status) => (
+            {([course.statut_enum === 'en_attente' ? 'en_cours' : 'termine', ...(origin ? ['annulee'] : [])] as StatutCourseEnum[]).map((status) => (
               <TouchableOpacity
                 key={status}
                 style={[styles.statusOption, { borderBottomColor: theme.border }]}

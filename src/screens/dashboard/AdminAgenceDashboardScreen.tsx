@@ -27,7 +27,8 @@ type NavigationType = BottomTabNavigationProp<MainTabParamList>;
 
 const AdminAgenceDashboardScreen = () => {
   const theme = useThemeColors();
-  const { user } = useAuthStore();
+  const { user, role } = useAuthStore();
+  const local = role === 'adminSuccursale';
   const navigation = useNavigation<NavigationType>();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = React.useState(false);
@@ -119,7 +120,7 @@ const AdminAgenceDashboardScreen = () => {
           </Text>
           {user?.Idagence ? (
             <Text style={[styles.agenceName, { color: theme.textMuted }]}>
-              Agence #{user.Idagence}
+              Agence #{user.Idagence}{local ? ' · ' + (succursales?.data[0]?.nom ?? 'Ma succursale') : ''}
             </Text>
           ) : null}
         </View>
@@ -196,10 +197,10 @@ const AdminAgenceDashboardScreen = () => {
             onPress={() => navigation.navigate('More')}
           >
             <View style={[styles.quickActionIcon, { backgroundColor: theme.primary + '20' }]}>
-              <MaterialCommunityIcons name='domain-plus' size={20} color={theme.primary} />
+              <MaterialCommunityIcons name={local ? 'domain' : 'domain-plus'} size={20} color={theme.primary} />
             </View>
             <Text style={[styles.quickActionLabel, { color: theme.textSecondary }]}>
-              Nouvelle succursale
+              {local ? 'Ma succursale' : 'Nouvelle succursale'}
             </Text>
           </TouchableOpacity>
         </View>

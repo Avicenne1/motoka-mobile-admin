@@ -1,3 +1,4 @@
+import { coursesApi } from '../../api/courses';
 import React from 'react';
 import { Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
@@ -13,15 +14,18 @@ export function refreshAccounts(client: QueryClient) {
   }
 }
 
-export function ScopeFields({ agency, branch, onAgency, onBranch, filter = false, hideBranch = false, lockAgency = false, branchLabel = 'Succursale', requiredBranch = false }: {
+export function ScopeFields({ agency, branch, onAgency, onBranch, filter = false, hideBranch = false, lockAgency = false, branchLabel = 'Succursale', arrival = false, requiredBranch = false }: {
   agency: string; branch: string; onAgency: (value: string) => void; onBranch: (value: string) => void;
-  branchLabel?: string; filter?: boolean; lockAgency?: boolean; hideBranch?: boolean; requiredBranch?: boolean;
+  branchLabel?: string; arrival?: boolean; filter?: boolean; lockAgency?: boolean; hideBranch?: boolean; requiredBranch?: boolean;
 }) {
+  const role = useAuthStore(s => s.role);
+  const local = role === 'adminSuccursale' && !arrival;
   const root = useAuthStore(s => s.role === 'superAdmin');
   const agencies = useQuery({ queryKey: ['agences', 'all'], queryFn: agencesApi.getAllAgences, enabled: root });
   const branches = useQuery({
-    queryKey: ['succursales', 'options', agency], enabled: !!agency && !hideBranch,
+    queryKey: ['succursales', 'options', agency, arrival], enabled: !!agency && !hideBranch && !local && role !== 'chauffeur',
     queryFn: async () => {
+      if (arrival) return coursesApi.branches(Number(agency));
       const first = await succursalesApi.getAll(1, Number(agency));
       const items = [...first.data];
       for (let page = 2; page <= first.last_page; page++) {
@@ -30,6 +34,7 @@ export function ScopeFields({ agency, branch, onAgency, onBranch, filter = false
       return items;
     },
   });
+  if (local || role === 'chauffeur') return null;
   return <>
     {root && !lockAgency && <SelectField label="Agence" value={agency} required={!filter} error={agencies.error?.message}
       onSelect={onAgency} options={[

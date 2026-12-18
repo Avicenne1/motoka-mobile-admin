@@ -25,10 +25,12 @@ export default function UserFormScreen({ route, navigation }: NativeStackScreenP
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [issue, setIssue] = useState('');
-  const roles: AccountRole[] = ['dispatcher', 'adminSuccursale'];
+  const [manager, setManager] = useState('yes');
+  const roles: AccountRole[] = role === 'adminSuccursale' ? ['dispatcher'] : ['dispatcher', 'adminSuccursale'];
   if (!account && role === 'superAdmin') roles.push('adminAgence');
   const save = useMutation({
     mutationFn: () => usersApi.save(account?.id, job, {
+      ...(!account && job === 'adminSuccursale' ? { responsable: manager === 'yes' } : {}),
       name: name.trim(), prenom: first.trim(), email: email.trim(), telephone: phone.trim(),
       Idagence: Number(agency), Idsuccursale: Number(branch) || null,
       ...(password ? { password, password_confirmation: confirm } : {}),
@@ -56,9 +58,8 @@ export default function UserFormScreen({ route, navigation }: NativeStackScreenP
         <Text style={[styles.heading, { color: theme.text }]}>{roleNames[job]}</Text>}
       <ScopeFields agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }}
         onBranch={setBranch} hideBranch={job === 'adminAgence'} requiredBranch={job === 'adminSuccursale'} />
-      {job === 'adminSuccursale' && <Text style={{ color: theme.textSecondary }}>
-        Pour désigner ce compte comme responsable, sélectionnez-le ensuite dans la fiche de la succursale.
-      </Text>}
+      {!account && job === 'adminSuccursale' && <SelectField label="Responsable de la succursale" value={manager}
+        onSelect={setManager} options={[{ value: 'yes', label: 'Désigner comme responsable' }, { value: 'no', label: 'Administrateur supplémentaire' }]} />}
       <FormField label="Nom" value={name} onChangeText={setName} required maxLength={255} />
       <FormField label="Prénom" value={first} onChangeText={setFirst} maxLength={100} />
       <FormField label="E-mail" value={email} onChangeText={setEmail} required autoCapitalize="none" keyboardType="email-address" />

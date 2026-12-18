@@ -1,3 +1,4 @@
+import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -103,7 +104,7 @@ function ProfileForm({ account, profile, done }: { account?: ChauffeurUser; prof
     <FormField label="Adresse" value={address} maxLength={50} onChangeText={setAddress} />
     <FormField label="Numéro du permis" required value={permit} maxLength={20} onChangeText={v => setPermit(v.toUpperCase().trim())}
       error={permit && !validPermit ? '5 à 20 lettres ou chiffres' : undefined} />
-    <FormField label="Fin de validité (AAAA-MM-JJ)" required value={date} maxLength={10} onChangeText={setDate} placeholder="2030-12-31" />
+    <DateField label="Fin de validité du permis" required value={date} onSelect={setDate} />
     {account && <>
       <FormField label="Salaire de base (CDF)" value={base} keyboardType="decimal-pad" onChangeText={v => setBase(v.replace(',', '.'))} />
       <FormField label={profile?.type_contrat === "adherent" ? "Commission (%)" : "Commission sur la part agence (%)"} value={commission} keyboardType="decimal-pad" onChangeText={v => setCommission(v.replace(',', '.'))}

@@ -63,13 +63,13 @@ const ChauffeurDetailScreen = () => {
   const [statusModalVisible, setStatusModalVisible] = useState(false);
 
   const { data: chauffeurData, isLoading, error } = useQuery({
-    queryKey: ['chauffeur', chauffeurId],
+    queryKey: ['chauffeur', chauffeurId], refetchInterval: 30000,
     queryFn: () => chauffeursApi.getById(chauffeurId),
   });
 
 
   const { data: courses, isLoading: coursesLoading, error: coursesError } = useQuery({
-    queryKey: ['chauffeur-courses', chauffeurId],
+    queryKey: ['chauffeur-courses', chauffeurId], refetchInterval: 30000,
     queryFn: () => chauffeursApi.getCourses(chauffeurId),
     enabled: activeTab === 'courses',
   });
@@ -213,9 +213,9 @@ const ChauffeurDetailScreen = () => {
 
           {/* KPI Grid */}
           <View style={styles.kpiGrid}>
-            <KpiCard icon="routes" value={String(profil.NbreCourse || 0)} label="Courses" color={theme.primary} />
-            <KpiCard icon="star" value={String(profil.NoteMoyenne || 'N/A')} label="Note" color={theme.warning} />
-            <KpiCard icon="cash" value={`${(profil.revenu || 0).toLocaleString()}`} label="Revenus" color={theme.success} />
+            <KpiCard icon="routes" value={String(profil.NbreCourse || 0)} label="Terminées" color={theme.primary} />
+            <KpiCard icon="star" value={Number(profil.NoteMoyenne) > 0 ? String(profil.NoteMoyenne) : '—'} label="Note" color={theme.warning} />
+            <KpiCard icon="cash" value={`${Number(profil.revenu || 0).toLocaleString('fr-FR')} CDF`} label="Gains des courses" color={theme.success} />
             <KpiCard icon="percent" value={`${profil.commission || 0}%`} label="Commission" color={theme.info} />
           </View>
         </View>

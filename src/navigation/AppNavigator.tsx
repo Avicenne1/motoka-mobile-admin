@@ -1,3 +1,4 @@
+import { SupportList, SupportDetail, NewTicket } from '../screens/support/Support';
 import { MySalariesScreen } from '../screens/chauffeurs/Payroll';
 import { FinanceScreen, FinanceForm } from '../screens/dashboard/FinanceScreen';
 import { ParcelList } from '../screens/courses/Parcels';
@@ -71,6 +72,9 @@ export type MoreStackParamList = {
   Abonnements: undefined;
   Finance: undefined;
   FinanceForm: { expense: boolean; agency?: number; branch?: number; devise?: string };
+  Support: undefined;
+  NewTicket: { niveau: 'interne' | 'motoka'; source?: number };
+  SupportDetail: { id: number };
   Parcels: undefined;
   Itineraries: undefined;
   ItineraryForm: { id: number } | undefined;
@@ -150,8 +154,13 @@ const MoreNavigator = () => {
       <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ headerShown: false }} />
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
       {can(role, 'Finance') && <MoreStackNav.Screen name="Finance" component={FinanceScreen} options={{ title: 'Finances' }} />}
-      {can(role, 'FinanceForm') && <MoreStackNav.Screen name="FinanceForm" component={FinanceForm}
+      {(can(role, 'FinanceForm') || can(role, 'DriverExpense')) && <MoreStackNav.Screen name="FinanceForm" component={FinanceForm}
         options={({ route }) => ({ title: route.params.expense ? 'Nouvelle dépense' : 'Nouvelle recette' })} />}
+      {can(role, 'Support') && <MoreStackNav.Group>
+        <MoreStackNav.Screen name="Support" component={SupportList} options={{ title: 'Support et réclamations' }} />
+        {role !== 'superAdmin' && <MoreStackNav.Screen name="NewTicket" component={NewTicket} options={{ title: 'Nouveau ticket' }} />}
+        <MoreStackNav.Screen name="SupportDetail" component={SupportDetail} options={{ title: 'Suivi du ticket' }} />
+      </MoreStackNav.Group>}
       {can(role, 'Parcels') && <MoreStackNav.Screen name="Parcels" component={ParcelList} options={{ title: 'Colis' }} />}
       {can(role, 'Itineraries') && <MoreStackNav.Screen name="Itineraries" component={ItineraryList} options={{ title: 'Itinéraires' }} />}
       {can(role, 'ItineraryForm') && <MoreStackNav.Screen name="ItineraryForm" component={ItineraryForm}
@@ -220,7 +229,7 @@ const CourseNavigator = () => {
       }}
     >
       <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ headerShown: false }} />
-      <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />
+      {role !== 'chauffeur' && <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />}
       <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: true, title: "Détail de la course" }} />
       {can(role, 'CourseForm') && <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', headerShown:false }} />}
     </CourseStack.Navigator>
@@ -314,7 +323,7 @@ const tabIcons: Record<keyof MainTabParamList, IconName> = {
 const MainNavigator = () => {
   const theme = useThemeColors();
   const role = useAuthStore(state => state.role);
-  const DashboardComponent = role === 'adminAgence' ? AdminAgenceDashboardScreen : role === 'superAdmin' ? DashboardScreen : OperationsScreen;
+  const DashboardComponent = (role === 'adminAgence' || role === 'adminSuccursale') ? AdminAgenceDashboardScreen : role === 'superAdmin' ? DashboardScreen : OperationsScreen;
 
   const allTabs = [
     { name: 'Dashboard' as const, component: DashboardComponent, icon: 'view-dashboard', title: 'Tableau de bord' },

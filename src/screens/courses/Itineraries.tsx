@@ -53,7 +53,7 @@ export function ItineraryList({ navigation }: NativeStackScreenProps<MoreStackPa
         <Text style={{ color: theme.text }}>Distance · {amount(item.distance_km_estimee, 'km')}</Text>
         <Text style={{ color: theme.text }}>Trajet · {amount(item.prix_estime, 'CDF')}</Text>
         <Text style={{ color: theme.text }}>Par passager · {amount(item.prix_base_passager, 'CDF')}</Text>
-        {manage && <Action label="Modifier" onPress={() => navigation.navigate('ItineraryForm', { id: item.Iditinerary })} />}
+        {manage && (role !== 'adminSuccursale' || (item.Idsuccursale ?? item.Idsuccursale_depart) === user?.Idsuccursale) && <Action label="Modifier" onPress={() => navigation.navigate('ItineraryForm', { id: item.Iditinerary })} />}
       </View>} />
   </View>;
 }
@@ -72,7 +72,7 @@ function Editor({ line, done }: { line?: Itineraire; done: () => void }) {
   const { user, role } = useAuthStore();
   const [agency, setAgency] = useState(String(line?.Idagence ?? (role === 'superAdmin' ? '' : user?.Idagence ?? '')));
   const [name, setName] = useState(line?.nom ?? '');
-  const [departure, setDeparture] = useState(String(line?.Idsuccursale_depart ?? ''));
+  const [departure, setDeparture] = useState(String(line?.Idsuccursale_depart ?? user?.Idsuccursale ?? ''));
   const [arrival, setArrival] = useState(String(line?.Idsuccursale_arrivee ?? ''));
   const [from, setFrom] = useState(line?.adresse_depart ?? '');
   const [to, setTo] = useState(line?.adresse_arrivee ?? '');
@@ -125,7 +125,7 @@ function Editor({ line, done }: { line?: Itineraire; done: () => void }) {
     {field('latitude_depart', 'Latitude de départ')}
     {field('longitude_depart', 'Longitude de départ')}
     {locked ? <Text style={{ color: theme.text }}>Arrivée · {line?.branch_arrivee?.nom ?? 'Sans succursale'}</Text> :
-      <ScopeFields lockAgency agency={agency} branch={arrival} branchLabel="Succursale d’arrivée" onAgency={setAgency} onBranch={setArrival} />}
+      <ScopeFields lockAgency agency={agency} branch={arrival} arrival branchLabel="Succursale d’arrivée" onAgency={setAgency} onBranch={setArrival} />}
     <FormField label="Adresse d’arrivée" required maxLength={50} value={to} onChangeText={setTo} />
     {field('latitude_arrivee', 'Latitude d’arrivée')}
     {field('longitude_arrivee', 'Longitude d’arrivée')}

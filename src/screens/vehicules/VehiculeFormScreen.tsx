@@ -1,3 +1,4 @@
+import DateField from '../../components/forms/DateField';
 //src/screens/vehicules/VehiculeFormScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -25,8 +26,8 @@ import { RouteProp } from '@react-navigation/native';
 import { VehiculeStackParamList } from '../../navigation/AppNavigator';
 import { useAuthStore } from '../../stores/authStore';
 import { Platform } from 'react-native';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 
+const capacities = { taxi: 4, moto: 1, bus: 60, minibus: 15, camion: 60 };
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 type VehiculeFormRouteParams = {
@@ -93,8 +94,8 @@ const VehiculeFormScreen = () => {
     modele: editingVehicule?.modele || '',
     couleur: editingVehicule?.couleur || '',
     annee: editingVehicule?.annee || '',
-    Capacite: editingVehicule?.capacite.globale ? String(editingVehicule.capacite.globale) : '',
-    CapacitePassagers: editingVehicule?.capacite.passagers ? String(editingVehicule.capacite.passagers) : '',
+    Capacite: String(editingVehicule?.capacite.globale ?? 4),
+    CapacitePassagers: String(editingVehicule?.capacite.passagers ?? 4),
     CapacitePoids: editingVehicule?.capacite.poids ? String(editingVehicule.capacite.poids) : '',
     VolumeBagages: editingVehicule?.capacite.volume_bagages ? String(editingVehicule.capacite.volume_bagages) : '',
     Date_Expir_Assurance: editingVehicule?.dates_importantes.expiration_assurance || '',
@@ -110,8 +111,6 @@ const VehiculeFormScreen = () => {
 
   const [errors, setErrors] = useState<FormErrors>({});
 
-  const [showAssuranceDate, setShowAssuranceDate] = useState(false);
-  const [showVisiteDate, setShowVisiteDate] = useState(false);
 
   const owners = useQuery({
     queryKey: ['chauffeurs', 'owners', formData.Idagence],
@@ -128,37 +127,12 @@ const VehiculeFormScreen = () => {
     },
   });
 
-  const openAssuranceDate = () => {
-    if (Platform.OS === 'android') {
-      DateTimePickerAndroid.open({
-        value: formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance + 'T12:00:00') : new Date(),
-        onChange: (_event: any, date?: Date) => {
-          if (!date || _event.type === 'dismissed') return;
-          const formatted = localDay(date);
-          setFormData({ ...formData, Date_Expir_Assurance: formatted });
-        },
-        mode: 'date',
-      });
-    } else {
-      setShowAssuranceDate(true);
+  React.useEffect(() => {
+    if (!isEditing && formData.Idagence && formData.proprietaire_type === 'chauffeur' && owners.isSuccess && !owners.isFetching && !owners.data.length) {
+      Alert.alert('Aucun chauffeur', 'Aucun profil chauffeur dans cette agence ou succursale. Le propriétaire redevient l’agence.');
+      setFormData(old => ({ ...old, proprietaire_type: 'agence', Idchauffeur: '' }));
     }
-  };
-
-  const openVisiteDate = () => {
-    if (Platform.OS === 'android') {
-      DateTimePickerAndroid.open({
-        value: formData.visiteTech ? new Date(formData.visiteTech + 'T12:00:00') : new Date(),
-        onChange: (_event: any, date?: Date) => {
-          if (!date || _event.type === 'dismissed') return;
-          const formatted = localDay(date);
-          setFormData({ ...formData, visiteTech: formatted });
-        },
-        mode: 'date',
-      });
-    } else {
-      setShowVisiteDate(true);
-    }
-  };
+  }, [isEditing, formData.Idagence, formData.proprietaire_type, owners.data, owners.isSuccess, owners.isFetching]);
 
   const typeOptions = [
     { value: 'minibus', label: 'Minibus', icon: 'bus' as IconName },
@@ -195,7 +169,7 @@ const VehiculeFormScreen = () => {
     }
 
     if (!/^\d{4}$/.test(formData.annee) && formData.annee) newErrors.annee = 'Indiquez une année sur quatre chiffres';
-    const max = { taxi: 4, moto: 1, bus: 60, minibus: 15, camion: 60 }[formData.TypeVehicule];
+    const max = capacities[formData.TypeVehicule];
     for (const key of ['Capacite', 'CapacitePassagers'] as const) {
       const limit = key === 'Capacite' ? 60 : max;
       const count = Number(formData[key]);
@@ -345,10 +319,18 @@ const VehiculeFormScreen = () => {
             label="Type de véhicule"
             value={formData.TypeVehicule}
             options={typeOptions}
-            onSelect={(value) => setFormData({ ...formData, TypeVehicule: value as TypeVehiculeEnum })}
+            onSelect={value => {
+              const type = value as TypeVehiculeEnum;
+              const seats = type === 'camion' ? '' : String(capacities[type]);
+              setFormData(old => ({ ...old, TypeVehicule: type, Capacite: seats, CapacitePassagers: seats }));
+            }}
             required
             error={errors.TypeVehicule}
           />
+          <Text style={{ color: theme.textSecondary, marginBottom: 12 }}>
+            {formData.TypeVehicule === 'camion' ? 'Indiquez le nombre de places de la cabine.' :
+              'Maximum de ' + capacities[formData.TypeVehicule] + ' place(s). Ajustez la capacité réelle ci-dessous.'}
+          </Text>
           <FormField
             label="Marque"
             icon="car"
@@ -384,80 +366,10 @@ const VehiculeFormScreen = () => {
 
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>Dates importantes</Text>
-
-          <TouchableOpacity
-            style={[
-              styles.dateButton,
-              { backgroundColor: theme.background, borderColor: errors.Date_Expir_Assurance ? theme.error : theme.border },
-              errors.Date_Expir_Assurance && { borderWidth: 2 },
-            ]}
-            onPress={openAssuranceDate}
-          >
-            <MaterialCommunityIcons name="calendar" size={18} color={theme.textMuted} />
-            <Text style={[styles.dateButtonText, { color: formData.Date_Expir_Assurance ? theme.text : theme.textMuted }]}>
-              {formData.Date_Expir_Assurance || 'Date expiration assurance'}
-            </Text>
-            <MaterialCommunityIcons name="chevron-down" size={18} color={theme.textMuted} />
-          </TouchableOpacity>
-          {Platform.OS === 'ios' && showAssuranceDate && (
-            <DateTimePicker
-              value={formData.Date_Expir_Assurance ? new Date(formData.Date_Expir_Assurance + 'T12:00:00') : new Date()}
-              mode="date"
-              display="spinner"
-              onChange={(event, selectedDate) => {
-                if (event.type === 'dismissed') {
-                  setShowAssuranceDate(false);
-                  return;
-                }
-                if (selectedDate) {
-                  const formatted = localDay(selectedDate);
-                  setFormData({ ...formData, Date_Expir_Assurance: formatted });
-                }
-              }}
-            />
-          )}
-          {errors.Date_Expir_Assurance && (
-            <Text style={[styles.errorText, { color: theme.error }]}>
-              <MaterialCommunityIcons name="alert-circle" size={12} /> {errors.Date_Expir_Assurance}
-            </Text>
-          )}
-
-          <TouchableOpacity
-            style={[
-              styles.dateButton,
-              { backgroundColor: theme.background, borderColor: errors.visiteTech ? theme.error : theme.border },
-              errors.visiteTech && { borderWidth: 2 },
-            ]}
-            onPress={openVisiteDate}
-          >
-            <MaterialCommunityIcons name="calendar-check" size={18} color={theme.textMuted} />
-            <Text style={[styles.dateButtonText, { color: formData.visiteTech ? theme.text : theme.textMuted }]}>
-              {formData.visiteTech || 'Date visite technique'}
-            </Text>
-            <MaterialCommunityIcons name="chevron-down" size={18} color={theme.textMuted} />
-          </TouchableOpacity>
-          {Platform.OS === 'ios' && showVisiteDate && (
-            <DateTimePicker
-              value={formData.visiteTech ? new Date(formData.visiteTech + 'T12:00:00') : new Date()}
-              mode="date"
-              display="spinner"
-              onChange={(event, selectedDate) => {
-                if (event.type === 'dismissed') {
-                  setShowVisiteDate(false);
-                  return;
-                }
-                if (selectedDate) {
-                  const formatted = localDay(selectedDate);
-                  setFormData({ ...formData, visiteTech: formatted });
-                }
-              }}
-            />
-          )}
-          {errors.visiteTech && (
-            <Text style={[styles.errorText, { color: theme.error }]}>
-              <MaterialCommunityIcons name="alert-circle" size={12} /> {errors.visiteTech}
-            </Text>
-          )}
+          <DateField label="Expiration de l’assurance" required value={formData.Date_Expir_Assurance}
+            error={errors.Date_Expir_Assurance} onSelect={date => setFormData(old => ({ ...old, Date_Expir_Assurance: date }))} />
+          <DateField label="Visite technique" required value={formData.visiteTech}
+            error={errors.visiteTech} onSelect={visiteTech => setFormData(old => ({ ...old, visiteTech }))} />
         </View>
 
         <View style={[styles.formCard, { backgroundColor: theme.surface }]}>

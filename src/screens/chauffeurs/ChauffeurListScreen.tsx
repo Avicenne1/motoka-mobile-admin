@@ -87,7 +87,7 @@ const ChauffeurItem = ({
 
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="star" size={12} />{' '}
-          {chauffeur.chauffeur.NoteMoyenne || 'N/A'}
+          {Number(chauffeur.chauffeur.NoteMoyenne) > 0 ? chauffeur.chauffeur.NoteMoyenne : '—'}
         </Text>
 
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>

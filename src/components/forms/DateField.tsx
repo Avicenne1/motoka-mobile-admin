@@ -1,3 +1,6 @@
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Platform } from 'react-native';
+import { useThemeStore } from '../../stores/themeStore';
 // src/components/forms/DateField.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
@@ -26,6 +29,13 @@ const DateField: React.FC<DateFieldProps> = ({
   placeholder = 'JJ/MM/AAAA',
 }) => {
   const theme = useThemeColors();
+  const dark = useThemeStore(s => s.isDark);
+  const [visible, setVisible] = React.useState(false);
+  const parsed = new Date(value.slice(0, 10) + 'T12:00:00');
+  const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const select = (_: unknown, next: Date) => {
+    onSelect([next.getFullYear(), String(next.getMonth() + 1).padStart(2, '0'), String(next.getDate()).padStart(2, '0')].join('-'));
+  };
 
   const formatDisplay = (dateStr: string) => {
     if (!dateStr) return placeholder;
@@ -46,9 +56,10 @@ const DateField: React.FC<DateFieldProps> = ({
           error && { borderWidth: 2 },
         ]}
         onPress={() => {
-          // TODO: Intégrer un date picker (expo-date-picker ou react-native-modal-datetime-picker)
-          // Pour l'instant, demande une saisie manuelle
-          onSelect('2026-12-31');
+          if (Platform.OS === 'android') {
+            DateTimePickerAndroid.open({ value: date, mode: 'date', onValueChange: select,
+              positiveButton: { label: 'Valider', textColor: theme.primary }, negativeButton: { label: 'Annuler' } });
+          } else setVisible(v => !v);
         }}
       >
         <MaterialCommunityIcons name={icon} size={18} color={theme.textMuted} />
@@ -57,6 +68,8 @@ const DateField: React.FC<DateFieldProps> = ({
         </Text>
         <MaterialCommunityIcons name="chevron-down" size={18} color={theme.textMuted} />
       </TouchableOpacity>
+      {visible && <DateTimePicker display="inline" mode="date" value={date} onValueChange={select}
+        themeVariant={dark ? 'dark' : 'light'} accentColor={theme.primary} />}
       {error && (
         <Text style={[styles.errorText, { color: theme.error }]}>
           <MaterialCommunityIcons name="alert-circle" size={12} /> {error}

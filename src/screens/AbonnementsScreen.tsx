@@ -106,6 +106,7 @@ export default function AbonnementsScreen() {
       <Text style={{ color: current.expire ? theme.error : theme.textSecondary }}>
         {current.expire ? 'Expiré le ' : current.expiration ? 'Échéance le ' : ''}{date(current.expiration)}
       </Text>
+      {role === 'adminSuccursale' && <Text style={text}>Les quotas sont partagés par toute l’agence.</Text>}
       {keys.map(k => {
         const limit = current.plan[`max_${k}`];
         const used = current.usage[k];
@@ -145,7 +146,7 @@ export default function AbonnementsScreen() {
           ])} />}
       </View>;
     })}
-    {current && <View style={card}>
+    {current && role !== 'adminSuccursale' && <View style={card}>
       <Text style={title}>Historique récent</Text>
       {!current.historique.length && <Text style={text}>Aucune opération enregistrée.</Text>}
       {current.historique.map(entry => <View key={entry.id}>

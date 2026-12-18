@@ -25,6 +25,7 @@ export interface CreateCourseRequest {
 
   Idagence?: number;
   Idsuccursale?: number;
+  Idsuccursale_arrivee?: number;
   Idvehicule?: number | null;
 
   departureTime?: string | null;
@@ -41,7 +42,22 @@ export interface CreateCourseRequest {
   statut_enum?: StatutCourseEnum;
 }
 
+function courseError(error: unknown) {
+  const failure = error as AxiosError<{ errors?: Record<string, string[]> }>;
+  const fields = failure.response?.status === 422 ? failure.response.data?.errors : undefined;
+  return new Error(fields ? Object.entries(fields).map(([key, errors]) => key + ' · ' + errors.join(' ')).join('\n') : handleApiError(failure));
+}
+
 export const coursesApi = {
+  async branches(Idagence: number) {
+    return (await apiClient.get<{ data: { Idsuccursale: number; nom: string; ville: string }[] }>('/courses/succursales', { params: { Idagence } })).data.data;
+  },
+  async createClient(Idagence: number, nomClient: string, telephoneClient: string) {
+    return (await apiClient.post<{ data: Client }>('/courses/clients', { Idagence, nomClient, telephoneClient })).data.data;
+  },
+  async signal(id: number, etape: 'depart' | 'arrivee') {
+    await apiClient.post('/courses/' + id + '/signaler', { etape });
+  },
   async clients(Idagence: number) {
     const response = await apiClient.get<{ data: Client[] }>('/courses/clients', { params: { Idagence } });
     return response.data.data;
@@ -53,7 +69,7 @@ export const coursesApi = {
       const response = await apiClient.get<PaginatedResponse<Course>>(url);
       return pageOf(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -62,7 +78,7 @@ export const coursesApi = {
       const response = await apiClient.post<Course>('/courses', data);
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -71,7 +87,7 @@ export const coursesApi = {
       const response = await apiClient.put<Course>(`/courses/${id}`, data);
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -79,7 +95,7 @@ export const coursesApi = {
     try {
       await apiClient.post(`/courses/${courseId}/colis`, { colis_ids: colisIds });
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -88,7 +104,7 @@ export const coursesApi = {
       const response = await apiClient.get<CourseDetail>(`/courses/${id}`);
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -97,7 +113,7 @@ export const coursesApi = {
       const response = await apiClient.put<Course>(`/courses/${id}`, { statut_enum });
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -106,7 +122,7 @@ export const coursesApi = {
       const response = await apiClient.put<Course>(`/courses/${courseId}`, { Idchauffeur: chauffeurId });
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 
@@ -115,7 +131,7 @@ export const coursesApi = {
       const response = await apiClient.put<Course>(`/courses/${courseId}`, { Idvehicule: vehiculeId });
       return resource(response.data);
     } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
+      throw courseError(error);
     }
   },
 

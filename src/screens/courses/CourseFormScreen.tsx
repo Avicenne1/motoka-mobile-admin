@@ -75,8 +75,8 @@ const CourseFormScreen = () => {
     AdresseDepart: editingCourse?.AdresseDepart || '',
     AdresseArrive: editingCourse?.AdresseArrive || '',
     Distance_Km: editingCourse?.Distance_Km ? String(editingCourse.Distance_Km) : '',
-    PrixReel: editingCourse?.PrixReel ? String(editingCourse.PrixReel) : '',
-    PrixEstime: editingCourse?.PrixEstime ? String(editingCourse.PrixEstime) : '',
+    PrixReel: String(editingCourse?.PrixReel ?? ''),
+    PrixEstime: String(editingCourse?.PrixEstime ?? ''),
     passengers: editingCourse?.passengers ? String(editingCourse.passengers) : '',
     statut_enum: editingCourse?.statut_enum ?? ('en_attente' as StatutCourseEnum), 
     departureTime: localTime(editingCourse?.departureTime),
@@ -89,7 +89,22 @@ const CourseFormScreen = () => {
     load: editingCourse?.load || '',
   });
 
-  const [branch, setBranch] = useState(String(editingCourse?.Idsuccursale ?? ''));
+  const localBranch = useAuthStore(s => s.role === 'adminSuccursale' ? s.user?.Idsuccursale : undefined);
+  const [branch, setBranch] = useState(String(localBranch ?? editingCourse?.Idsuccursale ?? ''));
+  const [arrival, setArrival] = useState(String(editingCourse?.Idsuccursale_arrivee ?? ''));
+  const branches = useQuery({
+    queryKey: ['succursales', 'course', formData.Idagence], enabled: !!formData.Idagence,
+    queryFn: () => coursesApi.branches(Number(formData.Idagence)),
+  });
+  const options = (branches.data ?? []).map(b => ({ value: String(b.Idsuccursale), label: b.nom + ' · ' + b.ville }));
+  const addClient = useMutation({
+    mutationFn: () => coursesApi.createClient(Number(formData.Idagence), formData.nomClient.trim(), formData.telephoneClient.trim()),
+    onError: e => Alert.alert('Client non enregistré', e.message),
+    onSuccess: async client => {
+      await queryClient.invalidateQueries({ queryKey: ['course-clients'] });
+      setFormData(old => ({ ...old, Idclient: String(client.Idclient), nomClient: '', telephoneClient: '' }));
+    },
+  });
   const branchId = Number(branch) || undefined;
   const clients = useQuery({
     queryKey: ['course-clients', formData.Idagence], enabled: !!formData.Idagence,
@@ -143,9 +158,12 @@ const CourseFormScreen = () => {
   ];
 
   const selected = itinerairesData?.find(it => String(it.Iditinerary) === formData.Iditinerary);
+  const vehicle = vehiculesData?.find(v => String(v.id) === formData.Idvehicule);
+  const seats = vehicle?.capacite?.passagers ?? vehicle?.capacite?.globale;
+  const weight = Number(vehicle?.capacite?.poids);
   const perPerson = selected?.prix_base_passager;
   const itineraireOptions = [
-    { value: '', label: 'Aucun itinéraire', icon: 'routes' as IconName },
+    { value: '', label: 'Aucun itinéraire', icon: 'map-marker-path' as IconName },
     ...(itinerairesData ? itinerairesData.map((it) => ({
       value: String(it.Iditinerary),
       label: `${it.nom} (${it.adresse_depart} → ${it.adresse_arrivee})`,
@@ -161,6 +179,9 @@ const CourseFormScreen = () => {
       newErrors.nomCourse = 'Le nom de la course est obligatoire';
     }
     if (!formData.Idagence) newErrors.Idagence = 'Agence requise';
+    if (!branchId) newErrors.branch = 'Choisissez la succursale de départ';
+    if (!arrival || arrival === branch) newErrors.arrival = 'Choisissez une autre succursale pour l’arrivée';
+    if (selected?.Idsuccursale_arrivee && Number(selected.Idsuccursale_arrivee) !== Number(arrival)) newErrors.arrival = 'Arrivée incompatible avec cet itinéraire';
     if (!formData.Idchauffeur) newErrors.Idchauffeur = 'Sélectionnez un chauffeur disponible';
     if (!formData.AdresseDepart.trim()) {
       newErrors.AdresseDepart = "L'adresse de départ est obligatoire";
@@ -174,15 +195,21 @@ const CourseFormScreen = () => {
     }
     if (!Number.isFinite(decimal(formData.Distance_Km)) || decimal(formData.Distance_Km) < 0.01) newErrors.Distance_Km = 'Distance positive requise';
     for (const key of ['PrixEstime', 'PrixReel'] as const) {
-      if ((key === 'PrixEstime' || formData[key]) && !/^\d+([.,]\d{1,2})?$/.test(formData[key])) newErrors[key] = 'Prix invalide';
+      if ((key === 'PrixEstime' || formData[key]) && !/^\d+([.,]\d{1,2})?$/.test(formData[key])) newErrors[key] = key === 'PrixEstime' ? 'Indiquez un prix estimé valide en CDF' : 'Prix réel invalide';
     }
     if (formData.Idclient === 'new' && (!formData.nomClient.trim() || !formData.telephoneClient.trim())) newErrors.Idclient = 'Nom et téléphone requis';
+    if (isEditing && formData.Idclient === 'new') newErrors.Idclient = 'Enregistrez le nouveau client avant de modifier la course';
     if (formData.departureTime) {
       const d = new Date(formData.departureTime.replace(' ', 'T'));
       if (isNaN(d.getTime()) || localTime(d.toISOString()) !== formData.departureTime) newErrors.departureTime = 'Format attendu AAAA-MM-JJ HH:mm';
     }
     if (formData.passengers && !/^\d+$/.test(formData.passengers)) newErrors.passengers = 'Nombre entier requis';
     if (formData.poids_total && !/^\d+([.,]\d{1,2})?$/.test(formData.poids_total)) newErrors.poids_total = 'Poids invalide';
+    if (seats && Number(formData.passengers) > seats) newErrors.passengers = 'Véhicule limité à ' + seats + ' passagers';
+    if (weight > 0 && decimal(formData.poids_total) > weight) newErrors.poids_total = 'Charge maximale de ' + weight + ' kg';
+    if (formData.nomCourse.trim().length > 50) newErrors.nomCourse = 'Nom de course limité à 50 caractères';
+    if (formData.AdresseDepart.trim().length > 50) newErrors.AdresseDepart = 'Adresse de départ limitée à 50 caractères';
+    if (formData.AdresseArrive.trim().length > 50) newErrors.AdresseArrive = 'Adresse d’arrivée limitée à 50 caractères';
     if (Object.keys(newErrors).length) Alert.alert('Vérifiez la course', Object.values(newErrors).join('\n'));
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -222,7 +249,7 @@ const CourseFormScreen = () => {
       nomCourse: formData.nomCourse.trim(), type_course: formData.type_course,
       Idclient: Number(formData.Idclient) || undefined,
       ...(formData.Idclient === 'new' ? { nomClient: formData.nomClient.trim(), telephoneClient: formData.telephoneClient.trim() } : {}),
-      Idagence: Number(formData.Idagence), Idsuccursale: branchId,
+      Idagence: Number(formData.Idagence), Idsuccursale: branchId, Idsuccursale_arrivee: Number(arrival),
       Idvehicule: Number(formData.Idvehicule) || null, Idchauffeur: Number(formData.Idchauffeur),
       Iditinerary: Number(formData.Iditinerary) || null,
       AdresseDepart: formData.AdresseDepart.trim(), AdresseArrive: formData.AdresseArrive.trim(),
@@ -246,7 +273,7 @@ const CourseFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -270,7 +297,7 @@ const CourseFormScreen = () => {
 
           <FormField
             label="Nom de la course"
-            icon="routes"
+            icon="map-marker-path"
             value={formData.nomCourse}
             onChangeText={(text) => setFormData({ ...formData, nomCourse: text })}
             placeholder="Livraison Dakar - Thiès"
@@ -286,14 +313,20 @@ const CourseFormScreen = () => {
             required
           />
 
-          {!isEditing && <ScopeFields agency={formData.Idagence} branch={branch}
-            onBranch={value => { setBranch(value); setFormData(old => ({ ...old, Idvehicule: '', Idchauffeur: '', Iditinerary: '' })); }}
-            onAgency={Idagence => { setBranch(''); setFormData(old => ({ ...old, Idagence, Idclient: '', Idchauffeur: '', Idvehicule: '', Iditinerary: '' })); }} />}
+          {!isEditing && <ScopeFields agency={formData.Idagence} branch={branch} hideBranch onBranch={setBranch}
+            onAgency={Idagence => { setBranch(''); setArrival(''); setFormData(old => ({ ...old, Idagence, Idclient: '', Idchauffeur: '', Idvehicule: '', Iditinerary: '' })); }} />}
+          {localBranch ? <Text style={{ color: theme.text }}>Départ · {options.find(b => b.value === branch)?.label ?? branch}</Text> :
+            <SelectField label="Succursale de départ" required value={branch} options={options} error={errors.branch}
+              onSelect={value => { setBranch(value); setArrival(''); setFormData(old => ({ ...old, Idvehicule: '', Idchauffeur: '', Iditinerary: '' })); }} />}
+          <SelectField label="Succursale d’arrivée" required value={arrival} options={options.filter(b => b.value !== branch)}
+            error={branches.error?.message || (branches.data && options.length < 2 ? 'Deux succursales sont nécessaires dans cette agence.' : errors.arrival)}
+            onSelect={setArrival} />
           <SelectField label="Itinéraire" error={lineError?.message} value={formData.Iditinerary} options={itineraireOptions}
             onSelect={value => {
               const it = itinerairesData?.find(i => String(i.Iditinerary) === value);
               const origin = it?.Idsuccursale ?? it?.Idsuccursale_depart;
-              if (origin && !branchId) setBranch(String(origin));
+              if (it?.Idsuccursale_arrivee) setArrival(String(it.Idsuccursale_arrivee));
+              if (origin && !branchId && !localBranch) setBranch(String(origin));
               setFormData(old => ({ ...old, Iditinerary: value, ...(origin && !branchId ? { Idchauffeur: '', Idvehicule: '' } : {}), ...(it ? {
                 AdresseDepart: it.adresse_depart, AdresseArrive: it.adresse_arrivee,
                 LatitudeDepart: String(it.latitude_depart ?? ''), LongitudeDepart: String(it.longitude_depart ?? ''),
@@ -304,17 +337,19 @@ const CourseFormScreen = () => {
           <SelectField label="Client" value={formData.Idclient} error={errors.Idclient || clients.error?.message}
             onSelect={Idclient => setFormData({ ...formData, Idclient })}
             options={[
-              ...(!isEditing ? [{ value: '', label: 'Client comptoir' }, { value: 'new', label: 'Nouveau client' }] : []),
+              ...(!isEditing ? [{ value: '', label: 'Client comptoir' }] : []), { value: 'new', label: 'Nouveau client' },
               ...(clients.data ?? []).map(c => ({ value: String(c.Idclient), label: c.nomClient + ' · ' + c.telephoneClient })),
             ]} />
           {formData.Idclient === 'new' && <>
             <FormField label="Nom du client" required maxLength={50} value={formData.nomClient} onChangeText={nomClient => setFormData({ ...formData, nomClient })} />
             <FormField label="Téléphone du client" required maxLength={50} keyboardType="phone-pad" value={formData.telephoneClient} onChangeText={telephoneClient => setFormData({ ...formData, telephoneClient })} />
+            <Action label="Enregistrer et sélectionner ce client" onPress={() => addClient.mutate()}
+              disabled={!formData.Idagence || !formData.nomClient.trim() || !formData.telephoneClient.trim() || addClient.isPending} />
           </>}
           {errors.Idagence && <Text style={{ color: theme.error }}>{errors.Idagence}</Text>}
 
           <FormField
-            label="Nombre de passagers"
+            label="Nombre de passagers" error={errors.passengers}
             icon="account-group"
             value={formData.passengers}
             onChangeText={(text) => setFormData({ ...formData, passengers: text })}
@@ -328,10 +363,10 @@ const CourseFormScreen = () => {
             onChangeText={(text) => setFormData({ ...formData, departureTime: text })}
             placeholder="2026-06-20 14:00"
           />
-          <FormField label="Poids total (kg)" keyboardType="decimal-pad" value={formData.poids_total} onChangeText={poids_total => setFormData({ ...formData, poids_total })} />
+          <FormField label="Poids total (kg)" error={errors.poids_total} keyboardType="decimal-pad" value={formData.poids_total} onChangeText={poids_total => setFormData({ ...formData, poids_total })} />
           <FormField
-            label="Charge/Colis"
-            icon="package-variant"
+            label="Chargement et colis" maxLength={255}
+            icon="package-variant-closed"
             value={formData.load}
             onChangeText={(text) => setFormData({ ...formData, load: text })}
             placeholder="Colis fragile"
@@ -359,7 +394,7 @@ const CourseFormScreen = () => {
           />
 
           {coordinates.map(([key, label]) => <FormField key={key} label={label} required
-            value={formData[key]} error={errors[key]} keyboardType="numbers-and-punctuation"
+            value={formData[key]} error={errors[key]} keyboardType={Platform.OS === 'android' ? 'default' : 'numbers-and-punctuation'}
             onChangeText={value => setFormData({ ...formData, [key]: value })} />)}
           <FormField
             label="Distance (km)"
@@ -387,6 +422,9 @@ const CourseFormScreen = () => {
             />
           )}
 
+          {vehicle && <Text style={{ color: theme.textSecondary, marginBottom: 12 }}>
+            {seats ? seats + ' places' : 'Capacité non renseignée'}{weight > 0 ? ' · ' + weight + ' kg maximum' : ''}
+          </Text>}
           {chauffeursLoading ? (
             <ActivityIndicator color={theme.primary} />
           ) : (
@@ -410,7 +448,7 @@ const CourseFormScreen = () => {
               onPress={() => setFormData(old => ({ ...old, PrixEstime: (Math.round(Number(perPerson) * 100) * Number(old.passengers) / 100).toFixed(2) }))} />
           </>}
           <FormField
-            label="Prix estimé (FC)"
+            label="Prix estimé (CDF)" required error={errors.PrixEstime}
             icon="cash-clock"
             value={formData.PrixEstime}
             onChangeText={(text) => setFormData({ ...formData, PrixEstime: text })}
@@ -431,10 +469,11 @@ const CourseFormScreen = () => {
           
         </View>
 
+        {errorMessage && <Text style={[styles.errorBanner, { color: theme.error }]}>{errorMessage}</Text>}
         <TouchableOpacity
           style={[styles.submitButton, { backgroundColor: theme.primary }]}
           onPress={handleSubmit}
-          disabled={isPending}
+          disabled={isPending || addClient.isPending}
         >
           {isPending ? (
             <ActivityIndicator color="#fff" />

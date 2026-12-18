@@ -1,27 +1,8 @@
 // Run with node --test tests/mobile.test.cjs. Only native storage and HTTP are simulated.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const ts = require('typescript');
-const { readFileSync } = require('node:fs');
 const { AxiosError } = require('axios');
-require.extensions['.ts'] = (mod, file) => {
-  const result = ts.transpileModule(readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-  });
-  mod._compile(result.outputText, file);
-};
-
-const legacy = new Map();
-const secure = new Map();
-require.cache[require.resolve('expo-secure-store')] = { loaded: true, exports: {
-  getItemAsync: async key => secure.get(key),
-  setItemAsync: async (key, value) => secure.set(key, value),
-  deleteItemAsync: async key => secure.delete(key),
-}};
-require.cache[require.resolve('@react-native-async-storage/async-storage')] = { loaded: true, exports: {
-  getItem: async key => legacy.get(key),
-  multiRemove: async keys => keys.forEach(key => legacy.delete(key)),
-}};
+const { legacy, secure } = require('./native-runtime.cjs');
 
 const { apiClient } = require('../src/api/client');
 const { useAuthStore: store } = require('../src/stores/authStore');
@@ -45,7 +26,7 @@ test('access rules', () => {
   for (const role of ['superAdmin', 'adminAgence', 'adminSuccursale', 'dispatcher', 'chauffeur']) {
     assert.ok(can(role, 'More'));
     assert.equal(can(role, 'Agences'), role === 'superAdmin');
-    assert.equal(can(role, 'Chauffeurs'), ['superAdmin', 'adminAgence'].includes(role));
+    assert.equal(can(role, 'Chauffeurs'), ['superAdmin', 'adminAgence', 'adminSuccursale'].includes(role));
   }
   assert.equal(can(null, 'Dashboard'), false);
 });
@@ -127,7 +108,8 @@ test('subscription access and renewal request', async () => {
   const { subscriptions } = require('../src/api/abonnements');
   assert.equal(can('adminAgence', 'Abonnements'), true);
   assert.equal(can('superAdmin', 'Abonnements'), true);
-  for (const role of ['dispatcher', 'chauffeur', 'adminSuccursale']) assert.equal(can(role, 'Abonnements'), false);
+  assert.ok(can('adminSuccursale', 'Abonnements'));
+  for (const role of ['dispatcher', 'chauffeur']) assert.equal(can(role, 'Abonnements'), false);
   const previous = apiClient.defaults.adapter;
   const calls = [];
   apiClient.defaults.adapter = async config => {
@@ -179,7 +161,7 @@ test('branch permissions, search, creation and manager removal', async () => {
 test('staff routes, filters, status and profile password contract', async () => {
   const { usersApi } = require('../src/api/users');
   assert.ok(can('adminAgence', 'Users') && can('superAdmin', 'Users'));
-  for (const role of ['dispatcher', 'adminSuccursale', 'chauffeur']) assert.equal(can(role, 'Users'), false);
+  for (const role of ['dispatcher', 'chauffeur']) assert.equal(can(role, 'Users'), false);
   const calls = [];
   const original = apiClient.defaults.adapter;
   apiClient.defaults.adapter = async config => {
@@ -407,7 +389,7 @@ test('Bilan par devise, pagination, saisie et annulation financière', async () 
   assert.equal(can('chauffeur', 'Finance'), false);
   assert.equal(can('dispatcher', 'Finance'), false);
   assert.ok(can('adminSuccursale', 'Finance'));
-  assert.equal(can('adminSuccursale', 'FinanceForm'), false);
+  assert.equal(can('adminSuccursale', 'FinanceForm'), true);
   assert.ok(can('adminAgence', 'FinanceForm'));
   const previous = apiClient.defaults.adapter;
   const filters = { Idagence: 2, Idsuccursale: 4, du: '2026-01-01', au: '2026-02-01' };
@@ -467,4 +449,30 @@ test('monthly payroll and personal salary history', async () => {
   } finally {
     apiClient.defaults.adapter = previous;
   }
+});
+
+test('branch management, driver actions and course forms', async () => {
+  const { coursesApi } = require('../src/api/courses');
+  for (const key of ['CourseForm','Users','FinanceForm','Chauffeurs','VehiculeForm','ParcelAdmin','ItineraryForm']) {
+    assert.ok(can('adminSuccursale', key));
+    assert.equal(can('chauffeur', key), false);
+  }
+  assert.ok(can('chauffeur', 'Courses') && can('chauffeur', 'DriverExpense'));
+  assert.equal(can('adminSuccursale', 'SuccursaleForm'), false);
+  const old = apiClient.defaults.adapter;
+  const calls = [];
+  apiClient.defaults.adapter = async config => {
+    calls.push([config.url, config.data && JSON.parse(config.data)]);
+    return { status: 200, headers: {}, config, data: { data: { Idclient: 13 } } };
+  };
+  try {
+    assert.equal((await coursesApi.createClient(1, 'Marie', '123')).Idclient, 13);
+    await coursesApi.signal(4, 'depart');
+    await coursesApi.signal(4, 'arrivee');
+    assert.deepEqual(calls, [
+      ['/courses/clients', { Idagence: 1, nomClient: 'Marie', telephoneClient: '123' }],
+      ['/courses/4/signaler', { etape: 'depart' }],
+      ['/courses/4/signaler', { etape: 'arrivee' }],
+    ]);
+  } finally { apiClient.defaults.adapter = old; }
 });

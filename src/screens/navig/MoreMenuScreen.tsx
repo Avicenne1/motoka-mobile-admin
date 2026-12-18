@@ -1,3 +1,5 @@
+import type { MoreStackParamList } from '../../navigation/AppNavigator';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { can } from '../../navigation/access';
 import React from 'react';
 import {
@@ -18,16 +20,18 @@ interface MenuItem {
   label: string;
   description: string;
   color: string;
-  route: 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
+  route: 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
   badge?: number;
 }
 
 const MoreMenuScreen = () => {
   const theme = useThemeColors();
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
   const { user, role } = useAuthStore();
 
   const items: MenuItem[] = [
+    { icon: 'receipt', label: 'Nouvelle dépense', description: 'Enregistrer une dépense de service', color: theme.primary, route: 'DriverExpense' },
+    { icon: 'headset', label: 'Support et réclamations', description: 'Créer et suivre les tickets', color: theme.primary, route: 'Support' },
     { icon: 'cash-multiple', label: 'Finances', description: 'Caisse, recettes et dépenses', color: theme.primary, route: 'Finance' },
     { icon: 'package-variant', label: 'Colis', description: 'Enregistrement, suivi et remise', color: theme.primary, route: 'Parcels' },
     { icon: 'map-marker-path', label: 'Itinéraires', description: 'Lignes, distances et tarifs', color: theme.primary, route: 'Itineraries' },
@@ -92,7 +96,7 @@ const MoreMenuScreen = () => {
               styles.menuItem,
               index < menuItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.border }
             ]}
-            onPress={() => navigation.navigate(item.route as never)}
+            onPress={() => item.route === 'DriverExpense' ? navigation.navigate('FinanceForm', { expense: true }) : navigation.navigate(item.route as never)}
             activeOpacity={0.7}
           >
             <View style={styles.menuItemLeft}>

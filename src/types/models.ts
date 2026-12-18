@@ -162,6 +162,13 @@ export interface ChauffeurUser {
 }
 
 export interface Course {
+  Idsuccursale_arrivee?: number | null;
+  origine?: { nom: string } | null;
+  destination?: { nom: string } | null;
+  depart_signale_le?: string | null;
+  depart_confirme_le?: string | null;
+  arrivee_signale_le?: string | null;
+  arrivee_confirme_le?: string | null;
   poids_total?: number | null;
   Idcource: number;              
   nomCourse: string;
@@ -351,6 +358,8 @@ export interface Client {
 }
 
 export interface Colis {
+  recu_le?: string | null;
+  Idsuccursale_reception?: number | null;
   telephone_destinataire?: string | null;
   prix?: string | number | null;
   devise?: string;

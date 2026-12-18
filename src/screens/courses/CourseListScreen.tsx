@@ -55,7 +55,7 @@ const CourseItem = ({
     >
       <View style={styles.itemHeader}>
         <View style={[styles.iconContainer, { backgroundColor: theme.primary + '20' }]}>
-          <MaterialCommunityIcons name="map-marker-path" size={20} color={theme.primary} />
+          <MaterialCommunityIcons name={course.type_course === 'colis' ? 'package-variant-closed' : course.type_course === 'mixte' ? 'truck-delivery' : 'bus'} size={20} color={theme.primary} />
         </View>
         <View style={styles.itemContent}>
           <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
@@ -64,6 +64,9 @@ const CourseItem = ({
           <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]}>
             {course.AdresseDepart || 'Départ non défini'} → {course.AdresseArrive || 'Arrivée non définie'}
           </Text>
+          {((course.depart_signale_le && !course.depart_confirme_le) || (course.arrivee_signale_le && !course.arrivee_confirme_le)) &&
+            !['termine', 'annulee'].includes(course.statut_enum) &&
+            <Text style={{ color: theme.warning }}>{course.arrivee_signale_le ? 'Arrivée signalée' : 'Départ signalé'}</Text>}
         </View>
         <View style={[styles.badge, { backgroundColor: statusColors[course.statut_enum] + '20' }]}>
           <Text style={[styles.badgeText, { color: statusColors[course.statut_enum] }]}>
@@ -89,7 +92,7 @@ const CourseListScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
   const { data, error, isLoading, isRefetching, refetch, hasNextPage, fetchNextPage, isFetching } = useInfiniteQuery({
-    queryKey: ['courses', 'list', filterStatus],
+    queryKey: ['courses', 'list', filterStatus], refetchInterval: 30000,
     initialPageParam: 1,
     queryFn: ({ pageParam }) => coursesApi.getAll(pageParam, filterStatus),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
@@ -107,7 +110,7 @@ const CourseListScreen = () => {
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="routes" size={64} color={theme.textMuted} />
+      <MaterialCommunityIcons name="map-marker-path" size={64} color={theme.textMuted} />
       <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
         Aucune course trouvée
       </Text>
@@ -117,7 +120,7 @@ const CourseListScreen = () => {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Courses</Text>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>{role === 'chauffeur' ? 'Mes courses' : 'Courses'}</Text>
         {can(role, 'CourseForm') && <TouchableOpacity
           style={[styles.addButton, { backgroundColor: theme.primary }]} 
           onPress={() => navigation.navigate('CourseForm')}

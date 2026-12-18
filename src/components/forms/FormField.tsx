@@ -38,6 +38,7 @@ const FormField: React.FC<FormFieldProps> = ({
       </View>
       <View style={[
         styles.inputContainer,
+        textInputProps.multiline && { height: 120 },
         { backgroundColor: theme.background, borderColor: error ? theme.error : theme.border },
         error && { borderWidth: 2 },
       ]}>
@@ -45,7 +46,7 @@ const FormField: React.FC<FormFieldProps> = ({
           <MaterialCommunityIcons name={icon} size={18} color={theme.textMuted} style={styles.inputIcon} />
         )}
         <TextInput
-          style={[styles.input, { color: theme.text }]}
+          style={[styles.input, { color: theme.text }, textInputProps.multiline && { textAlignVertical: 'top', paddingTop: 12 }]}
           placeholderTextColor={theme.textMuted}
           {...textInputProps}
         />

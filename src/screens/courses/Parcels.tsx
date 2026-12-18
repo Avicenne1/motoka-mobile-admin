@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { colisApi } from '../../api/colis';
 import { coursesApi } from '../../api/courses';
@@ -11,7 +11,7 @@ import FormField from '../../components/forms/FormField';
 import SelectField from '../../components/forms/SelectField';
 import { Action, ScopeFields, styles } from '../users/shared';
 
-const labels = { enregistre: 'Enregistré', en_transit: 'En transit', livre: 'Livré', recupere: 'Récupéré' };
+const labels = { enregistre: 'En attente d’envoi', en_transit: 'En transit', recu: 'Reçus à destination', livre: 'Code validé', recupere: 'Retiré' };
 function showCode(code: string, otp: string) {
   Alert.alert(code, 'Code de remise · ' + otp + '\nTransmettez-le au destinataire. Il ne sera plus affiché. Validité de 7 jours.');
 }
@@ -64,7 +64,7 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: () => voi
   return <>
     <View style={[styles.card, { backgroundColor: theme.surface, padding: 20, borderRadius: 16 }]}>
     <Text style={[styles.heading, { color: theme.text }]}>Nouveau colis</Text>
-    {!course && (role === 'adminAgence' || role === 'superAdmin') &&
+    {!course && (role === 'adminAgence' || role === 'superAdmin' || role === 'adminSuccursale') &&
       <ScopeFields agency={agency} branch={branch} onAgency={value => { setAgency(value); setBranch(''); }} onBranch={setBranch} />}
     {course && <SelectField label="Passager accompagnateur" value={passenger}
       options={[{ value: '', label: 'Sans accompagnateur' }, ...eligible.map(p => ({ value: String(p.Idpassager), label: p.nomPassager }))]}
@@ -102,8 +102,12 @@ function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDeta
   const manage = useAuthStore(s => can(s.role, 'ParcelAdmin'));
   const [code, setCode] = useState('');
   const id = item.Idcolis;
+  const { user, role } = useAuthStore();
   const state = item.statut_enum;
   const trip = course ?? item.courses?.find(c => c.statut_enum !== 'annulee');
+  const pickup = item.Idsuccursale_reception
+    ? role === 'adminSuccursale' && user?.Idsuccursale === item.Idsuccursale_reception
+    : role !== 'adminSuccursale' && !trip?.Idsuccursale_arrivee;
   const change = useParcelChange(async (action: 'renew' | 'deliver' | 'collect' | 'delete' | 'attach') => {
     if (action === 'renew') showCode(item.CodeColis, await colisApi.renew(id));
     if (action === 'deliver') {
@@ -121,22 +125,24 @@ function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDeta
   const person = item.passager ?? course?.passagers?.find(p => p.Idpassager === item.Idpassager);
   return <View style={[styles.card, { backgroundColor: theme.surface }]}>
     <Text selectable style={[styles.heading, { color }]}>{item.CodeColis}</Text>
-    <Text style={{ color: theme.primary }}>{labels[state]} {trip && '· ' + trip.nomCourse}</Text>
+    <Text style={{ color: theme.primary }}>{state === 'en_transit' && item.recu_le ? 'Reçu · À retirer' : labels[state]} {trip && '· ' + trip.nomCourse}</Text>
     <Text style={{ color }}>{item.nomExpediteur} · {item.TelephoneExpedit}</Text>
     <Text style={{ color }}>→ {item.nomDestinateur} {item.telephone_destinataire}</Text>
     {!!person && <Text style={{ color }}>Accompagné par {person.nomPassager}</Text>}
     {!!item.Description && <Text style={{ color }}>{item.Description}</Text>}
     <Text style={{ color }}>{item.Poids} kg · {item.prix ?? '—'} {item.devise} {item.tarif_kg != null && '(' + item.tarif_kg + ' / kg)'}</Text>
-    {!!item.livre_le && <Text style={{ color }}>Livré le {new Date(item.livre_le).toLocaleString('fr-FR')}</Text>}
+    {!!trip?.origine && !!trip.destination && <Text style={{ color }}>{trip.origine.nom} → {trip.destination.nom}</Text>}
+    {!!item.recu_le && <Text style={{ color }}>Reçu le {new Date(item.recu_le).toLocaleString('fr-FR')}</Text>}
+    {!!item.livre_le && <Text style={{ color }}>Code validé le {new Date(item.livre_le).toLocaleString('fr-FR')}</Text>}
     {!!item.recupere_le && <Text style={{ color }}>Récupéré le {new Date(item.recupere_le).toLocaleString('fr-FR')}</Text>}
     {attach ? <Action label="Affecter à la course" disabled={busy} onPress={() => confirm('attach', 'Affecter ce colis ?')} /> :
       course?.statut_enum !== 'annulee' && <>
-        {state === 'en_transit' && trip?.statut_enum === 'termine' && <>
+        {pickup && state === 'en_transit' && trip?.statut_enum === 'termine' && <>
           <FormField label="Code de remise" secureTextEntry keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} />
-          <Action label="Valider la livraison" disabled={busy || !/^\d{4,6}$/.test(code)} onPress={() => change.mutate('deliver')} />
+          <Action label="Valider le code de retrait" disabled={busy || !/^\d{4,6}$/.test(code)} onPress={() => change.mutate('deliver')} />
         </>}
-        {state === 'livre' && <Action label="Confirmer la récupération" disabled={busy} onPress={() => confirm('collect', 'Colis récupéré ?')} />}
-        {manage && ['enregistre', 'en_transit'].includes(state) && <Action label="Renouveler le code" disabled={busy}
+        {pickup && state === 'livre' && <Action label="Confirmer le retrait" disabled={busy} onPress={() => confirm('collect', 'Colis récupéré ?')} />}
+        {manage && (!item.recu_le || pickup) && ['enregistre', 'en_transit'].includes(state) && <Action label="Renouveler le code" disabled={busy}
           onPress={() => confirm('renew', 'Invalider le code précédent ?')} />}
         {manage && !course && !item.courses?.length && state === 'enregistre' && <Action danger label="Supprimer" disabled={busy}
           onPress={() => confirm('delete', 'Supprimer ce colis ?')} />}
@@ -152,7 +158,7 @@ function useParcels(course?: number, status?: string) {
     return () => clearTimeout(timer);
   }, [search]);
   const list = useInfiniteQuery({
-    queryKey: ['colis', course, status, q], initialPageParam: 1,
+    queryKey: ['colis', course, status, q], refetchInterval: 20000, initialPageParam: 1,
     queryFn: ({ pageParam }) => colisApi.getAll(pageParam, undefined, q, status, course),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
@@ -204,7 +210,8 @@ export function CourseParcels({ course }: { course: CourseDetail }) {
 }
 
 export function ParcelList() {
-  const [status, setStatus] = useState('');
+  const local = useAuthStore(s => s.role === 'adminSuccursale');
+  const [status, setStatus] = useState(local ? 'recu' : '');
   const [create, setCreate] = useState(false);
   const theme = useThemeColors();
   const { list, input, rows, notice } = useParcels(undefined, status);
@@ -213,8 +220,17 @@ export function ParcelList() {
     <View style={{ padding: 16, gap: 8 }}>
       <Action label="Nouveau colis" onPress={() => setCreate(true)} />
       {input}
-      <SelectField label="Statut" value={status} onSelect={setStatus} options={[{ value: '', label: 'Tous' },
-        ...Object.entries(labels).map(([value, label]) => ({ value, label }))]} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[
+          ['recu', 'Reçus'], ['enregistre', 'À envoyer'], ['en_transit', 'En transit'],
+          ['recupere', 'Retirés'], ['', 'Tous'],
+        ].map(([value, title]) =>
+          <Pressable key={title} accessibilityRole="button" accessibilityState={{ selected: status === value }}
+            onPress={() => setStatus(value)} style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12,
+              backgroundColor: status === value ? theme.primary : theme.surface }}>
+            <Text style={{ fontWeight: '600', color: status === value ? '#fff' : theme.text }}>{title}</Text>
+          </Pressable>)}
+      </ScrollView>
       {notice}
     </View>
     <FlatList data={rows} keyExtractor={item => String(item.Idcolis)} contentContainerStyle={styles.page}

@@ -1,3 +1,4 @@
+import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -161,8 +162,8 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
 }
 
 export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreStackParamList, 'FinanceForm'>) {
-  const { expense } = route.params;
   const { role, user } = useAuthStore();
+  const expense = role === 'chauffeur' || route.params.expense;
   const theme = useThemeColors();
   const client = useQueryClient();
   const [agency, setAgency] = useState(String(route.params.agency ?? (role === 'superAdmin' ? '' : user?.Idagence ?? '')));
@@ -193,7 +194,7 @@ export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreSt
       <ScopeFields agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }} onBranch={setBranch} />
       <FormField label="Libellé" required value={label} maxLength={expense ? 50 : 255} onChangeText={setLabel} />
       <SelectField label="Catégorie" value={type} onSelect={setType}
-        options={(expense ? ['carburant', 'salaire', 'maintenance', 'assurance', 'taxe', 'autre'] : ['autre', 'abonnements', 'course', 'colis'])
+        options={(expense ? ['carburant', 'salaire', 'maintenance', 'assurance', 'taxe', 'autre'].filter(t => role !== 'chauffeur' || t !== 'salaire') : ['autre', 'abonnements', 'course', 'colis'])
           .map(value => ({ value, label: categories[value as keyof typeof categories] }))} />
       <FormField label="Montant" required value={amount} onChangeText={v => setAmount(v.replace(',', '.'))} keyboardType="decimal-pad"
         error={amount && !valid ? 'Montant positif avec deux décimales maximum.' : undefined} />
@@ -201,7 +202,7 @@ export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreSt
       {expense && type === 'salaire' && <Text style={{ color: theme.text }}>Les paiements enregistrés dans la fiche chauffeur sont déjà comptabilisés.</Text>}
       <SelectField label="Paiement" value={mode} onSelect={setMode} options={Object.entries(modes).map(([value, label]) => ({ value, label }))} />
       {!expense && <FormField label="Référence de paiement" value={reference} maxLength={50} onChangeText={setReference} />}
-      <FormField label="Date (AAAA-MM-JJ)" required value={date} onChangeText={setDate} maxLength={10}
+      <DateField label="Date" required value={date} onSelect={setDate}
         error={!validDate(date) || date > day() ? 'Indiquez une date valide au plus tard aujourd’hui.' : undefined} />
     </View>
     <Action label="Enregistrer" disabled={save.isPending || !agency || !label.trim() || !valid || !validDate(date) || date > day()}

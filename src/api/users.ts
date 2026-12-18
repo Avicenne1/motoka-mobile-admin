@@ -17,6 +17,7 @@ export type Account = Omit<User, 'role_enum'> & {
 const routes = { adminAgence: 'admin-agence', adminSuccursale: 'admin-succursale', dispatcher: 'dispatcher' };
 type Filters = { q?: string; Idagence?: number; Idsuccursale?: number; role_enum?: string; est_actif?: number };
 export type AccountFields = {
+  responsable?: boolean;
   name: string; prenom: string; email: string; telephone: string;
   Idagence: number; Idsuccursale: number | null;
   password?: string; password_confirmation?: string;

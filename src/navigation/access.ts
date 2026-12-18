@@ -1,30 +1,34 @@
 import type { RoleEnum } from '../types/models';
 
 const managers: RoleEnum[] = ['superAdmin', 'adminAgence'];
-const operations: RoleEnum[] = [...managers, 'dispatcher', 'adminSuccursale'];
+const local: RoleEnum[] = [...managers, 'adminSuccursale'];
+const operations: RoleEnum[] = [...local, 'dispatcher'];
 const roles: RoleEnum[] = [...operations, 'chauffeur'];
 
 export const access = {
   Dashboard: roles,
   Agences: ['superAdmin'],
-  Vehicules: [...managers, 'dispatcher'],
-  Courses: operations,
+  Vehicules: operations,
+  Courses: roles,
   Finance: [...managers, 'adminSuccursale'],
-  FinanceForm: managers,
+  DriverExpense: ['chauffeur'],
+  FinanceForm: local,
+  Support: roles,
+  SupportAdmin: local,
   Parcels: operations,
-  ParcelAdmin: managers,
+  ParcelAdmin: local,
   Itineraries: operations,
-  ItineraryForm: managers,
+  ItineraryForm: local,
   More: roles,
-  Users: managers,
-  Abonnements: managers,
+  Users: local,
+  Abonnements: local,
   MySalaries: ['chauffeur'],
   DriverProfile: ['chauffeur'],
-  Chauffeurs: managers,
+  Chauffeurs: local,
   Succursales: [...managers, 'adminSuccursale'],
   SuccursaleForm: managers,
-  VehiculeForm: managers,
-  CourseForm: managers,
+  VehiculeForm: local,
+  CourseForm: local,
 } satisfies Record<string, RoleEnum[]>;
 
 export function can(role: RoleEnum | null, screen: keyof typeof access) {

@@ -1,0 +1,177 @@
+// node --test tests/course.integration.cjs (requires Laravel with Composer dev dependencies)
+require('./native-runtime.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn, execFileSync } = require('node:child_process');
+const { once } = require('node:events');
+const { createServer } = require('node:net');
+const { mkdtempSync, writeFileSync, unlinkSync, rmdirSync, existsSync } = require('node:fs');
+const { resolve, join } = require('node:path');
+const { tmpdir } = require('node:os');
+const { apiClient } = require('../src/api/client');
+const { useAuthStore } = require('../src/stores/authStore');
+const { usersApi } = require('../src/api/users');
+const { succursalesApi } = require('../src/api/succursales');
+const { chauffeursApi } = require('../src/api/chauffeurs');
+const { supportApi } = require('../src/api/support');
+const { colisApi } = require('../src/api/colis');
+const { coursesApi } = require('../src/api/courses');
+const { transactionsApi } = require('../src/api/transactions');
+const { depensesApi } = require('../src/api/depenses');
+
+async function startApi(t) {
+  const cwd = resolve(__dirname, '../../motoka-backend/backend-motoka');
+  const dir = mkdtempSync(join(tmpdir(), 'motoka-course-'));
+  const db = join(dir, 'test.sqlite');
+  writeFileSync(db, '');
+  let server;
+  t.after(async () => {
+    if (server?.pid && server.exitCode == null && !server.signalCode) {
+      const ended = once(server, 'exit');
+      server.kill();
+      await ended;
+    }
+    for (const path of [db, db + '-wal', db + '-shm', db + '-journal']) {
+      if (existsSync(path)) unlinkSync(path);
+    }
+    rmdirSync(dir);
+  });
+  const env = { ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite',
+    DB_DATABASE: db, DB_URL: '', APP_CONFIG_CACHE: join(dir, 'config.php'), CACHE_STORE: 'array',
+    QUEUE_CONNECTION: 'sync', SESSION_DRIVER: 'array', MAIL_MAILER: 'array', BCRYPT_ROUNDS: '4' };
+  execFileSync('php', ['-r', String.raw`
+    require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+    $kernel->bootstrap();
+    if (!$app->environment('testing') || DB::connection()->getDriverName() !== 'sqlite'
+        || realpath(DB::connection()->getDatabaseName()) !== realpath(getenv('DB_DATABASE'))) exit(1);
+    if ($kernel->call('migrate') !== 0) exit(2);
+    $agency = App\Models\Agence::create(['nom'=>'Test', 'slug'=>'test', 'email'=>'test@example.org',
+        'telephone'=>'123456789', 'plan_enum'=>'business']);
+    App\Models\User::factory()->create(['email'=>'agency@example.org', 'role_enum'=>'adminAgence',
+        'est_actif'=>true, 'Idagence'=>$agency->getKey()]);
+  `], { cwd, env });
+  const socket = createServer().listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  const address = '127.0.0.1:' + socket.address().port;
+  await new Promise(done => socket.close(done));
+  server = spawn('php', ['-S', address, 'public/index.php'], { cwd, env, stdio: 'ignore' });
+  apiClient.defaults.baseURL = 'http://' + address + '/api';
+  apiClient.defaults.proxy = false;
+  for (let i = 0; i < 60; i++) {
+    if (server.exitCode !== null) throw new Error('Serveur de test interrompu');
+    try {
+      const result = await apiClient.get('/me', { validateStatus: () => true, timeout: 10000 });
+      assert.equal(result.status, 401);
+      return;
+    } catch (err) {
+      if (err.code !== 'ECONNREFUSED') throw err;
+      await new Promise(done => setTimeout(done, 100));
+    }
+  }
+  throw new Error('Serveur de test indisponible');
+}
+
+test('four authenticated mobile accounts share one trip and settle it once', async t => {
+  await startApi(t);
+  const state = useAuthStore.getState;
+  async function login(name, role) {
+    if (state().token) await state().logout();
+    await state().login(name + '@example.org', 'password');
+    assert.equal(state().role, role);
+    return state().user;
+  }
+  const agency = await login('agency', 'adminAgence');
+  const staff = (name, phone, branch) => ({
+    name, email: name + '@example.org', telephone: phone, Idagence: agency.Idagence, Idsuccursale: branch,
+    password: 'password', password_confirmation: 'password',
+  });
+  async function branch(name, phone) {
+    const row = await succursalesApi.create({ nom: name, ville: name, adresse: 'Centre', telephone: phone, Idagence: agency.Idagence });
+    await usersApi.save(undefined, 'adminSuccursale', { ...staff(name, phone, row.Idsuccursale), responsable: true });
+    return row.Idsuccursale;
+  }
+  const from = await branch('depart', '0991234567');
+  const to = await branch('arrivee', '0991234568');
+  const { user } = await chauffeursApi.create(staff('driver', '0991234569', from));
+  const { chauffeur } = await chauffeursApi.update(user.id, { numeroPermis: 'ABC123', DateValidite: '2099-12-31', commission: 10 });
+  assert.equal((await login('depart', 'adminSuccursale')).Idsuccursale, from);
+  assert.equal((await coursesApi.branches(agency.Idagence)).length, 2);
+  const client = await coursesApi.createClient(agency.Idagence, 'Marie', '0991234570');
+  const trip = await coursesApi.create({
+    nomCourse: 'Trajet', type_course: 'passager', AdresseDepart: 'A', AdresseArrive: 'B',
+    Idclient: client.Idclient, Idchauffeur: chauffeur.Idchauffeur, Idsuccursale_arrivee: to,
+    LatitudeDepart: 1, LongitudeDepart: 2, LatitudeArrivee: 3, LongitudeArrive: 4, Distance_Km: 25, PrixEstime: 2000,
+  });
+  const id = trip.Idcource;
+  assert.equal(trip.Idsuccursale, from);
+  const parcel = await colisApi.create({ reference: 'box1', nomExpediteur: 'Marie', TelephoneExpedit: '123456',
+    nomDestinateur: 'Paul', Poids: 2, prix: 100, devise: 'CDF', methode_calcul_prix: 'manuel', Idagence: agency.Idagence });
+  const parcelId = parcel.data.Idcolis;
+  const count = async status => (await colisApi.getAll(1, undefined, undefined, status)).total;
+  assert.equal(await count('enregistre'), 1);
+  await coursesApi.attachColis(id, [parcelId]);
+  await login('driver', 'chauffeur');
+  assert.deepEqual((await coursesApi.getAll()).data.map(row => row.Idcource), [id]);
+  await coursesApi.signal(id, 'depart');
+  await login('depart', 'adminSuccursale');
+  assert.ok((await coursesApi.getById(id)).depart_signale_le);
+  await coursesApi.update(id, { statut_enum: 'en_cours' });
+  await login('driver', 'chauffeur');
+  const ticket = await supportApi.create({ sujet: 'Péage', categorie: 'Finances', priorite_ENUM: 'haute',
+    message: 'Je souhaite vérifier la prise en compte de ma dépense de péage.' });
+  const ticketId = ticket.IdTicketSupp;
+  await assert.rejects(supportApi.update(ticketId, { statut_ENUM: 'en_cours' }), e => e.response?.status === 403);
+  const expense = { reference_saisie: 'peage', Libelle: 'Péage', typeDepense_ENUM: 'autre',
+    Montant: '500', devise: 'CDF', mode_paiement_Enum: 'especes', Date_Depense: '2026-01-01' };
+  await depensesApi.create(expense);
+  await depensesApi.create(expense);
+  await coursesApi.signal(id, 'arrivee');
+  assert.equal((await login('arrivee', 'adminSuccursale')).Idsuccursale, to);
+  await assert.rejects(supportApi.detail(ticketId), e => e.response?.status === 404);
+  const arrived = await coursesApi.getById(id);
+  assert.ok(arrived.arrivee_signale_le);
+  assert.equal(arrived.statut_enum, 'en_cours');
+  assert.equal(await count('recu'), 0);
+  const payment = { statut_enum: 'termine', mode_paiement: 'especes', part_confirmee: 2000 };
+  await coursesApi.update(id, payment);
+  await assert.rejects(coursesApi.update(id, payment), /clôturée/);
+  assert.equal(await count('recu'), 1);
+  assert.equal(await count('enregistre'), 0);
+  const delivery = { statut_enum: 'livre', otp_saisi: parcel.otp };
+  await login('depart', 'adminSuccursale');
+  assert.equal(await count('recu'), 0);
+  assert.equal((await supportApi.list(1, 'Péage', 'ouvert')).total, 1);
+  const technical = await supportApi.create({ niveau: 'motoka', source_id: ticketId, sujet: 'Synchronisation',
+    categorie: 'Application', priorite_ENUM: 'haute', message: 'Vérifier la synchronisation.' });
+  assert.equal((await supportApi.list(1, '', '', 'motoka')).total, 1);
+  assert.equal((await supportApi.detail(technical.IdTicketSupp)).peut_gerer, false);
+  await supportApi.update(ticketId, { responsable_id: state().user.id });
+  await supportApi.update(ticketId, { statut_ENUM: 'en_cours' });
+  await supportApi.reply(ticketId, 'Dépense enregistrée.');
+  await assert.rejects(colisApi.update(parcelId, delivery), e => e.response?.status === 403);
+  await login('arrivee', 'adminSuccursale');
+  await colisApi.update(parcelId, delivery);
+  await colisApi.update(parcelId, { statut_enum: 'recupere' });
+  assert.equal(await count('recu'), 0);
+  assert.equal(await count('recupere'), 1);
+  await login('agency', 'adminAgence');
+  await supportApi.update(ticketId, { statut_ENUM: 'resolu', resolution: 'Péage comptabilisé.' });
+  await supportApi.update(ticketId, { statut_ENUM: 'ferme' });
+  const closed = await coursesApi.getById(id);
+  assert.ok(closed.depart_confirme_le && closed.arrivee_confirme_le);
+  const profile = (await chauffeursApi.getById(user.id)).chauffeur;
+  assert.equal(profile.NbreCourse, 1);
+  assert.equal(Number(profile.revenu), 200);
+  assert.equal((await transactionsApi.report()).CDF.solde, 1500);
+  assert.equal((await depensesApi.getAll()).total, 1);
+  assert.equal((await transactionsApi.getAll()).total, 1);
+  await login('driver', 'chauffeur');
+  const detail = await supportApi.detail(ticketId);
+  assert.equal(detail.statut_ENUM, 'ferme');
+  assert.equal(detail.messages.length, 6);
+  assert.equal(detail.messages[3].contenu, 'Dépense enregistrée.');
+  await assert.rejects(supportApi.reply(ticketId, 'Suite'), e => e.response?.status === 409);
+  await state().logout();
+});
