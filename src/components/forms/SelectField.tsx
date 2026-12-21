@@ -6,7 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Modal,
-  ScrollView,
+  FlatList, TextInput, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useThemeColors } from '../../stores/themeStore';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ interface SelectFieldProps {
   value: string;
   options: SelectOption[];
   onSelect: (value: string) => void;
+  compact?: boolean | 'short';
   required?: boolean;
   error?: string;
 }
@@ -33,30 +34,37 @@ const SelectField: React.FC<SelectFieldProps> = ({
   value,
   options,
   onSelect,
+  compact,
   required = false,
   error,
 }) => {
   const theme = useThemeColors();
   const [modalVisible, setModalVisible] = useState(false);
 
+  const [query, setQuery] = useState('');
+  const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const needle = normalize(query);
+  const matches = needle ? options.filter(o => normalize(o.label).includes(needle)) : options;
   const selectedOption = options.find(opt => opt.value === value);
 
   return (
-    <View style={styles.container}>
-      <Text style={[styles.label, { color: theme.textSecondary }]}>
+    <View style={!compact && styles.container}>
+      {!compact && <Text style={[styles.label, { color: theme.textSecondary }]}>
         {label}
         {required && <Text style={{ color: theme.error }}> *</Text>}
-      </Text>
+      </Text>}
       <TouchableOpacity
         style={[
           styles.selectButton,
           { backgroundColor: theme.background, borderColor: error ? theme.error : theme.border },
           error && { borderWidth: 2 },
         ]}
-        onPress={() => setModalVisible(true)}
+        accessibilityRole="button" accessibilityLabel={label + ', ' + (selectedOption?.label || 'Sélectionner')}
+        onPress={() => { setQuery(''); setModalVisible(true); }}
       >
-        <Text style={[styles.selectText, { color: selectedOption ? theme.text : theme.textMuted }]}>
-          {selectedOption?.label || 'Sélectionner...'}
+        {compact === true && <MaterialCommunityIcons name="format-list-bulleted" size={20} color={theme.primary} style={{marginRight:10}}/>}
+        <Text numberOfLines={1} style={[styles.selectText, { color: selectedOption ? theme.text : theme.textMuted }]}>
+          {compact === true ? label + ' · ' : ''}{selectedOption?.label || 'Sélectionner...'}
         </Text>
         <MaterialCommunityIcons name="chevron-down" size={20} color={theme.textMuted} />
       </TouchableOpacity>
@@ -72,7 +80,7 @@ const SelectField: React.FC<SelectFieldProps> = ({
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>{label}</Text>
@@ -80,8 +88,12 @@ const SelectField: React.FC<SelectFieldProps> = ({
                 <MaterialCommunityIcons name="close" size={24} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
-            <ScrollView>
-              {options.map((option) => (
+            {options.length > 6 && <TextInput value={query} onChangeText={setQuery}
+              placeholder="Rechercher…" placeholderTextColor={theme.textMuted}
+              style={{backgroundColor:theme.background,color:theme.text,padding:12,borderRadius:12,marginBottom:8}} />}
+            <FlatList keyboardShouldPersistTaps="handled" data={matches} keyExtractor={o=>o.value}
+              ListEmptyComponent={<Text style={{padding:16,color:theme.textSecondary}}>{needle ? 'Aucun résultat' : 'Aucune option disponible'}</Text>}
+              renderItem={({item:option}) => (
                 <TouchableOpacity
                   key={option.value}
                   style={[
@@ -108,10 +120,9 @@ const SelectField: React.FC<SelectFieldProps> = ({
                     <MaterialCommunityIcons name="check" size={20} color={theme.primary} />
                   )}
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
+              )}/>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -129,7 +140,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 50,
   },
-  selectText: { fontSize: 16 },
+  selectText: { flex: 1, fontSize: 16 },
   errorText: { fontSize: 12, marginTop: 4 },
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '70%' },

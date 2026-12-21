@@ -1,3 +1,4 @@
+import { useSectionGuide } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
 //src/screens/vehicules/VehiculeFormScreen.tsx
 import React, { useState } from 'react';
@@ -80,6 +81,7 @@ function localDay(date: Date) {
 
 const VehiculeFormScreen = () => {
   const theme = useThemeColors();
+  const guide = useSectionGuide(["Informations générales","Dates importantes","Capacité","Kilométrage et commission","Affectation"]);
   const navigation = useNavigation();
   const queryClient = useQueryClient();
   const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeForm'>>();
@@ -93,7 +95,7 @@ const VehiculeFormScreen = () => {
     marque: editingVehicule?.marque || '',
     modele: editingVehicule?.modele || '',
     couleur: editingVehicule?.couleur || '',
-    annee: editingVehicule?.annee || '',
+    annee: String(editingVehicule?.annee ?? '').slice(0,4),
     Capacite: String(editingVehicule?.capacite.globale ?? 4),
     CapacitePassagers: String(editingVehicule?.capacite.passagers ?? 4),
     CapacitePoids: editingVehicule?.capacite.poids ? String(editingVehicule.capacite.poids) : '',
@@ -284,7 +286,7 @@ const VehiculeFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -294,6 +296,7 @@ const VehiculeFormScreen = () => {
           </Text>
           <View style={{ width: 40 }} />
         </View>
+        {guide.bar}
 
         {errorMessage && (
           <View style={[styles.errorBanner, { backgroundColor: theme.error + '20' }]}>
@@ -302,8 +305,8 @@ const VehiculeFormScreen = () => {
           </View>
         )}
 
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Informations générales</Text>
+        <View onLayout={guide.mark(0)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(0)}
 
           <FormField
             label="Immatriculation"
@@ -354,26 +357,20 @@ const VehiculeFormScreen = () => {
             onChangeText={(text) => setFormData({ ...formData, couleur: text })}
             placeholder="Blanc"
           />
-          <FormField
-            label="Année"
-            icon="calendar-range"
-            value={formData.annee}
-            onChangeText={(text) => setFormData({ ...formData, annee: text })}
-            placeholder="2024" error={errors.annee} maxLength={4}
-            keyboardType="numeric"
-          />
+          <DateField label="Année de fabrication" mode="year" value={formData.annee}
+            onSelect={annee => setFormData({ ...formData, annee })} error={errors.annee} />
         </View>
 
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Dates importantes</Text>
+        <View onLayout={guide.mark(1)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(1)}
           <DateField label="Expiration de l’assurance" required value={formData.Date_Expir_Assurance}
             error={errors.Date_Expir_Assurance} onSelect={date => setFormData(old => ({ ...old, Date_Expir_Assurance: date }))} />
           <DateField label="Visite technique" required value={formData.visiteTech}
             error={errors.visiteTech} onSelect={visiteTech => setFormData(old => ({ ...old, visiteTech }))} />
         </View>
 
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Capacité</Text>
+        <View onLayout={guide.mark(2)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(2)}
 
           <FormField
             label="Capacité globale"
@@ -415,8 +412,8 @@ const VehiculeFormScreen = () => {
           />
         </View>
 
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Kilométrages, statut et commission</Text>
+        <View onLayout={guide.mark(3)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(3)}
 
           <FormField
             label="Kilométrage actuel"
@@ -444,8 +441,8 @@ const VehiculeFormScreen = () => {
           />}
         </View>
 
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Affectation</Text>
+        <View onLayout={guide.mark(4)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(4)}
 
           <ScopeFields agency={formData.Idagence} branch={formData.Idsuccursale} lockAgency={isEditing}
             onAgency={Idagence => setFormData(old => ({ ...old, Idagence, Idchauffeur: '', Idsuccursale: '' }))}

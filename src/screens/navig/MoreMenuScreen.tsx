@@ -1,3 +1,5 @@
+import { useThemeStore } from '../../stores/themeStore';
+import { useUnreadCount } from '../notifications/NotificationScreen';
 import type { MoreStackParamList } from '../../navigation/AppNavigator';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { can } from '../../navigation/access';
@@ -20,52 +22,64 @@ interface MenuItem {
   label: string;
   description: string;
   color: string;
-  route: 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
+  route: 'Fleet' | 'Notifications' | 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
   badge?: number;
 }
 
 const MoreMenuScreen = () => {
   const theme = useThemeColors();
+  const dark = useThemeStore(state => state.isDark);
+  const tint = (light:string, night:string) => dark ? night : light;
   const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
   const { user, role } = useAuthStore();
 
+  const unread = useUnreadCount();
   const items: MenuItem[] = [
-    { icon: 'receipt', label: 'Nouvelle dépense', description: 'Enregistrer une dépense de service', color: theme.primary, route: 'DriverExpense' },
-    { icon: 'headset', label: 'Support et réclamations', description: 'Créer et suivre les tickets', color: theme.primary, route: 'Support' },
-    { icon: 'cash-multiple', label: 'Finances', description: 'Caisse, recettes et dépenses', color: theme.primary, route: 'Finance' },
-    { icon: 'package-variant', label: 'Colis', description: 'Enregistrement, suivi et remise', color: theme.primary, route: 'Parcels' },
-    { icon: 'map-marker-path', label: 'Itinéraires', description: 'Lignes, distances et tarifs', color: theme.primary, route: 'Itineraries' },
-    { icon: 'card-account-details', label: 'Mon dossier chauffeur', description: 'Permis et coordonnées', color: theme.primary, route: 'DriverProfile' },
-    { icon: 'cash', label: 'Mes salaires', description: 'Fiches de paie versées', color: theme.primary, route: 'MySalaries' },
+    { icon: 'bell-outline', label: 'Notifications', description: 'Alertes et activité récente', color: tint('#a16207', '#fde047'),
+      route: 'Notifications', badge: unread || undefined },
+    { icon: 'receipt', label: 'Nouvelle dépense', description: 'Enregistrer une dépense de service', color: tint('#be123c', '#fda4af'), route: 'DriverExpense' },
+    { icon: 'headset', label: 'Support et réclamations', description: 'Créer et suivre les tickets', color: tint('#be185d', '#f9a8d4'), route: 'Support' },
+    { icon: 'cash-multiple', label: 'Finances', description: 'Caisse, recettes et dépenses', color: tint('#047857', '#34d399'), route: 'Finance' },
+    { icon: 'package-variant', label: 'Colis', description: 'Enregistrement, suivi et remise', color: tint('#b45309', '#fbbf24'), route: 'Parcels' },
+    { icon: 'map-marker-radius', label: 'Flotte en circulation', description: 'Carte, arrêts et retards', color: tint('#0369a1', '#38bdf8'), route: 'Fleet' },
+    { icon: 'map-marker-path', label: 'Itinéraires', description: 'Lignes, distances et tarifs', color: tint('#6d28d9', '#c4b5fd'), route: 'Itineraries' },
+    { icon: 'card-account-details', label: 'Mon dossier chauffeur', description: 'Permis et coordonnées', color: tint('#0e7490', '#67e8f9'), route: 'DriverProfile' },
+    { icon: 'cash', label: 'Mes salaires', description: 'Fiches de paie versées', color: tint('#047857', '#6ee7b7'), route: 'MySalaries' },
     {
       icon: 'account-cog', label: 'Utilisateurs', description: 'Comptes, rôles et affectations',
-      color: theme.primary, route: 'Users',
+      color: tint('#4338ca', '#a5b4fc'), route: 'Users',
     },
     {
       icon: 'credit-card-outline', label: 'Abonnements', description: 'Formules, tarifs et quotas',
-      color: theme.primary, route: 'Abonnements',
+      color: tint('#a21caf', '#e879f9'), route: 'Abonnements',
     },
     {
       icon: 'account-group',
       label: 'Chauffeurs',
       description: 'Gérer les chauffeurs',
-      color: theme.info,
+      color: tint('#0f766e', '#5eead4'),
       route: 'Chauffeurs',
     },
     {
       icon: 'office-building', label: 'Succursales', description: role === 'adminSuccursale' ? 'Consulter ma succursale' : 'Gérer les succursales',
-      color: theme.primary, route: 'Succursales',
+      color: tint('#c2410c', '#fdba74'), route: 'Succursales',
     },
     {
       icon: 'account-circle',
       label: 'Mon profil',
       description: 'Paramètres et déconnexion',
-      color: theme.primary,
+      color: tint('#1d4ed8', '#93c5fd'),
       route: 'Profile',
     },
   ];
 
   const menuItems = items.filter(item => item.route === 'Profile' || can(role, item.route));
+
+  const sections = [
+    { title: 'Transport', routes: ['Parcels','Fleet','Itineraries','DriverExpense'] },
+    { title: 'Gestion et équipe', routes: ['Finance','Users','Succursales','Chauffeurs','Abonnements','MySalaries','DriverProfile'] },
+    { title: 'Compte et assistance', routes: ['Notifications','Support','Profile'] },
+  ].map(group => ({ ...group, rows: menuItems.filter(item => group.routes.includes(item.route)) }));
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -77,24 +91,24 @@ const MoreMenuScreen = () => {
             {user?.role_enum === 'superAdmin' ? 'Super Administrateur' : role}
           </Text>
         </View>
-        <View style={[styles.headerAvatar, { backgroundColor: theme.primary }]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mon profil" onPress={() => navigation.navigate("Profile")} style={[styles.headerAvatar, { backgroundColor: theme.primary }]}>
           <Text style={styles.headerAvatarText}>
             {(user?.name || 'U').charAt(0).toUpperCase()}
           </Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
-      {/* Menu Principal */}
-      <View style={[styles.section, { backgroundColor: theme.surface }]}>
+      {sections.filter(group => group.rows.length > 0).map(group => (
+      <View key={group.title} style={[styles.section, { backgroundColor: theme.surface }]}>
         <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-          MENU PRINCIPAL
+          {group.title.toUpperCase()}
         </Text>
-        {menuItems.map((item, index) => (
+        {group.rows.map((item, index) => (
           <TouchableOpacity
-            key={index}
+            key={item.route}
             style={[
               styles.menuItem,
-              index < menuItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.border }
+              index < group.rows.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.border }
             ]}
             onPress={() => item.route === 'DriverExpense' ? navigation.navigate('FinanceForm', { expense: true }) : navigation.navigate(item.route as never)}
             activeOpacity={0.7}
@@ -124,6 +138,7 @@ const MoreMenuScreen = () => {
         ))}
       </View>
 
+      ))}
       {/* Info App */}
       <View style={styles.appInfo}>
         <Text style={[styles.appInfoText, { color: theme.textMuted }]}>

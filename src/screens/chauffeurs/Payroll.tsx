@@ -1,3 +1,4 @@
+import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,8 +10,6 @@ import SelectField from '../../components/forms/SelectField';
 import { Action, styles } from '../users/shared';
 
 const modes = { especes: 'Espèces', carte_bancaire: 'Carte bancaire', m_pesa: 'M-Pesa', orange_money: 'Orange Money', airtel_money: 'Airtel Money' };
-const months = 'Janvier Février Mars Avril Mai Juin Juillet Août Septembre Octobre Novembre Décembre'
-  .split(' ').map((label, i) => ({ label, value: String(i + 1) }));
 const money = (n: number | string) => Number(n).toLocaleString('fr-FR') + ' CDF';
 const localDate = () => new Date(Date.now() + 2 * 3600000); // Lubumbashi UTC+2
 
@@ -71,8 +70,8 @@ export default function Payroll({ accountId, employee }: { accountId?: number; e
   return <View style={{ gap: 12, padding: 16 }}>
     {accountId && employee && <View style={card}>
       <Text style={[styles.heading, text]}>Paie mensuelle</Text>
-      <SelectField label="Mois" value={month} onSelect={setMonth} options={months} />
-      <FormField label="Année" value={year} keyboardType="number-pad" maxLength={4} onChangeText={setYear} />
+      <DateField label="Période de paie" mode="month" required value={year + '-' + month.padStart(2,'0')}
+        onSelect={value => { setYear(value.slice(0,4)); setMonth(String(Number(value.slice(5)))); }} />
       {/^[0-9]{4}$/.test(year) && <Editor key={[accountId, month, year, selected?.revision].join('-')}
         id={accountId} month={+month} year={+year} slip={selected} />}
     </View>}

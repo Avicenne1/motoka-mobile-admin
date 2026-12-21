@@ -1,3 +1,5 @@
+import { useSectionGuide } from '../../components/forms/SectionGuide';
+import DateField from '../../components/forms/DateField';
 // src/screens/agences/AgenceFormScreen.tsx
 import React, { useState, useEffect } from 'react';
 import {
@@ -36,6 +38,7 @@ interface FormErrors {
 
 const AgenceFormScreen = () => {
   const theme = useThemeColors();
+  const guide = useSectionGuide(["Identité","Coordonnées","Abonnement"]);
   const navigation = useNavigation<NativeStackNavigationProp<AgenceStackParamList>>();
   const route = useRoute<RouteProp<AgenceStackParamList, 'AgenceForm'>>();
   const queryClient = useQueryClient();
@@ -129,7 +132,7 @@ const AgenceFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -141,6 +144,7 @@ const AgenceFormScreen = () => {
           <View style={{ width: 40 }} />
         </View>
 
+        {guide.bar}
         {/* Error global */}
         {errorMessage && (
           <View style={[styles.errorBanner, { backgroundColor: theme.error + '20' }]}>
@@ -150,10 +154,8 @@ const AgenceFormScreen = () => {
         )}
 
         {/* Form */}
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>
-            Informations générales
-          </Text>
+        <View onLayout={guide.mark(0)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(0)}
 
           <FormField
             label="Nom de l'agence"
@@ -168,6 +170,9 @@ const AgenceFormScreen = () => {
           <FormField label="Identifiant" icon="link" value={formData.slug}
             placeholder={generateSlug(formData.nom) || 'Généré à partir du nom'} autoCapitalize="none"
             onChangeText={slug => setFormData({ ...formData, slug })} error={errors.slug} />
+          </View>
+        <View onLayout={guide.mark(1)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(1)}
           <FormField
             label="Email"
             icon="email"
@@ -198,8 +203,10 @@ const AgenceFormScreen = () => {
             placeholder="Rue 10, Beni"
             error={errors.adresse}
           />
-          <FormField label="Expiration (facultatif)" icon="calendar" value={formData.expiration}
-            placeholder="AAAA-MM-JJ" onChangeText={expiration => setFormData({ ...formData, expiration })}
+          </View>
+        <View onLayout={guide.mark(2)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(2)}
+          <DateField label="Expiration de l’abonnement" value={formData.expiration} onSelect={expiration => setFormData({ ...formData, expiration })}
             error={errors.ExpirationDate} />
           <SelectField
             label="Formule d'abonnement"

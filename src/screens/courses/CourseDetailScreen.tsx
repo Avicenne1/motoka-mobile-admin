@@ -1,3 +1,9 @@
+import DriverSignal from './DriverSignal';
+import { Summary } from '../../components/DetailSummary';
+import ChoiceRow from '../../components/ChoiceRow';
+import { manifest } from './tickets';
+import Tracking from './Tracking';
+import { RouteGuide } from './RouteGuide';
 import { CourseParcels } from './Parcels';
 import FormField from '../../components/forms/FormField';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -87,11 +93,6 @@ const CourseDetailScreen = () => {
     onError: e => Alert.alert('Tarif inchangé', e.message),
   });
 
-  const signal = useMutation({
-    mutationFn: (step: 'depart' | 'arrivee') => coursesApi.signal(courseId, step),
-    onError: e => Alert.alert('Signalement impossible', e.message),
-    onSettled: () => Promise.all(['course', 'courses'].map(key => queryClient.invalidateQueries({ queryKey: [key] }))),
-  });
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutCourseEnum }) =>
       coursesApi.update(id, { statut_enum: status, mode_paiement: status === 'termine' ? method : undefined,
@@ -137,9 +138,19 @@ const CourseDetailScreen = () => {
     },
   });
 
-  const handleStatusChange = (status: StatutCourseEnum) => {
+  const handleStatusChange = async (status: StatutCourseEnum) => {
     const submit = () => statusMutation.mutate({ id: courseId, status });
-    if (status === 'en_cours') return submit();
+    if (status === 'en_cours') {
+      try {
+        const fresh = await coursesApi.getById(courseId);
+        const { missing, present } = manifest(fresh);
+        if (!missing) return submit();
+        Alert.alert('Départ avec des voyageurs manquants ?',
+          present + ' embarqué(s) · ' + missing + ' sans contrôle. Confirmer le départ malgré les absences ?',
+          [{ text: 'Retour', style: 'cancel' }, { text: 'Confirmer le départ', onPress: submit }]);
+      } catch { Alert.alert('Impossible de vérifier le manifeste. Réessayez.'); }
+      return;
+    }
     Alert.alert(status === 'termine' ? 'Confirmer la clôture' : 'Annuler cette course ?',
       status === 'termine' ? 'Confirmez le règlement de la part agence de ' + course?.montant_agence + ' CDF.' : 'Cette action est définitive.',
       [{ text: 'Retour', style: 'cancel' }, { text: 'Confirmer', onPress: submit }]);
@@ -172,6 +183,7 @@ const CourseDetailScreen = () => {
   const reported = waiting ? course.depart_signale_le : course.arrivee_signale_le;
   const title = waiting ? 'le départ' : 'l’arrivée';
   const stamp = (value: string) => new Date(value).toLocaleString('fr-FR');
+  const amount = (n:unknown,unit:string) => n == null || n === '' ? '—' : Number(n).toLocaleString('fr-FR') + ' ' + unit;
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView style={styles.scrollView}>
@@ -182,7 +194,7 @@ const CourseDetailScreen = () => {
               <MaterialCommunityIcons name="map-marker-path" size={28} color={theme.primary} />
             </View>
             <View style={styles.headerInfo}>
-              <Text style={[styles.courseName, { color: theme.text }]} numberOfLines={1}>
+              <Text style={[styles.courseName, { color: theme.text }]} numberOfLines={2}>
                 {course.nomCourse}
               </Text>
               <Text style={[styles.courseId, { color: theme.textMuted }]}>
@@ -216,12 +228,18 @@ const CourseDetailScreen = () => {
             </View>
           </View>
 
-          <Text style={{ color: theme.textSecondary }}>{course.departureTime ? new Date(course.departureTime).toLocaleString('fr-FR') : 'Départ non planifié'} · {course.passengers ?? 0} passagers prévus</Text>
+          <Summary items={[
+            [course.depart_confirme_le ? 'Départ confirmé' : 'Départ prévu',course.depart_confirme_le ? stamp(course.depart_confirme_le) : course.departureTime ? stamp(course.departureTime) : 'Non planifié','clock-start'],
+            [course.arrivee_confirme_le ? 'Arrivée confirmée' : 'Arrivée prévue',course.arrivee_confirme_le ? stamp(course.arrivee_confirme_le) : course.arrivalTime ? stamp(course.arrivalTime) : 'Non précisée','clock-end'],
+          ]}/>
+          {!!course.depart_confirme_le && !!course.departureTime && <Text style={{color:theme.textSecondary}}>Départ prévu · {stamp(course.departureTime)}</Text>}
+          {!!course.arrivee_confirme_le && !!course.arrivalTime && <Text style={{color:theme.textSecondary}}>Arrivée prévue · {stamp(course.arrivalTime)}</Text>}
+          <Text style={{color:theme.textSecondary,marginVertical:6}}>{course.passengers ?? 0} passagers prévus</Text>
           <Text style={{ color: theme.textSecondary }}><MaterialCommunityIcons name="package-variant-closed" size={16} color={theme.textSecondary} /> {course.type_course} · {course.poids_total ?? 0} kg {course.load}</Text>
-          <View style={styles.quickStats}>
-            <QuickStat icon="map-marker-distance" label="Distance" value={`${course.Distance_Km ?? 'N/A'} km`} />
-            <QuickStat icon="cash" label="Prix estimé" value={`${course.PrixEstime?.toLocaleString() ?? 'N/A'} CDF`} />
-            <QuickStat icon="cash-check" label="Prix réel" value={`${course.PrixReel?.toLocaleString() ?? 'N/A'} CDF`} />
+          <View style={[styles.quickStats,{borderTopColor:theme.border}]}>
+            <QuickStat icon="map-marker-distance" label="Distance" value={amount(course.Distance_Km,'km')} />
+            <QuickStat icon="cash" label="Prix estimé" value={amount(course.PrixEstime,'CDF')} />
+            <QuickStat icon="cash-check" label="Prix réel" value={amount(course.PrixReel,'CDF')} />
           </View>
         </View>
 
@@ -231,10 +249,10 @@ const CourseDetailScreen = () => {
             .map(([name, sent, confirmed]) => <Text key={name} style={{ color: theme.text }}>{name}
               {sent ? ' · Signalement du chauffeur ' + stamp(sent) : ''}
               {confirmed ? ' · Confirmation ' + stamp(confirmed) : sent && live ? ' · En attente de confirmation' : ' · Non renseigné'}</Text>)}
-          {driver && live && !reported && <Action label={'Signaler ' + title} disabled={signal.isPending}
-            onPress={() => Alert.alert('Signaler ' + title + ' ?', 'L’heure sera enregistrée automatiquement.', [
-              { text: 'Annuler' }, { text: 'Signaler', onPress: () => signal.mutate(waiting ? 'depart' : 'arrivee') },
-            ])} />}
+          {role !== 'dispatcher' && course.statut_enum !== 'en_attente' &&
+            <Tracking key={course.Idcource} trip={course} driver={driver} />}
+          <RouteGuide trip={course} driver={driver} />
+          {driver && live && <DriverSignal key={courseId} trip={course}/>}
         </View>
         {origin && course.type_course !== 'colis' && <Action label="Passagers et billets" onPress={() => navigation.navigate('Tickets', { courseId })} />}
         {origin && waiting && !reported && can(role, 'CourseForm') &&
@@ -279,18 +297,9 @@ const CourseDetailScreen = () => {
         </View>
 
         {/* Tabs */}
-        <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
-          {(['details', 'colis', 'paiement'] as const).filter(tab => tab === 'details' || (tab === 'colis' ? (origin || (destination && course.statut_enum === 'termine')) : !driver)).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, activeTab === tab && { borderBottomWidth: 2, borderBottomColor: theme.primary }]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabText, { color: activeTab === tab ? theme.primary : theme.textSecondary }]}>
-                {tab === 'details' ? 'Détails' : tab === 'colis' ? 'Colis' : 'Paiement'}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={{marginBottom:16,marginHorizontal:0}}>
+          <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
+            options={(['details', 'colis', 'paiement'] as const).filter(tab => tab === 'details' || (tab === 'colis' ? (origin || (destination && course.statut_enum === 'termine')) : !driver)).map(tab=>({value:tab,label:tab === 'details' ? 'Détails' : tab === 'colis' ? 'Colis' : 'Paiement'}))}/>
         </View>
 
         {/* Tab Content */}
@@ -298,7 +307,7 @@ const CourseDetailScreen = () => {
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Informations client</Text>
             {course.client ? (
-              <View style={styles.clientCard}>
+              <View style={[styles.clientCard,{backgroundColor:theme.background}]}>
                 <View style={[styles.clientAvatar, { backgroundColor: theme.primary }]}>
                   <Text style={styles.clientAvatarText}>{course.client.nomClient.charAt(0)}</Text>
                 </View>
@@ -504,7 +513,7 @@ const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value:
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { padding: 16 },
-  headerCard: { padding: 20, borderRadius: 16, marginBottom: 16, elevation: 2 },
+  headerCard: { padding: 16, borderRadius: 22, marginBottom: 16, elevation: 2 },
   headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   routeIcon: { width: 56, height: 56, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   headerInfo: { flex: 1 },
@@ -534,9 +543,9 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: 'row', marginBottom: 16, borderRadius: 12, overflow: 'hidden' },
   tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
   tabText: { fontSize: 14, fontWeight: '500' },
-  section: { padding: 16, borderRadius: 16, marginBottom: 16, elevation: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
-  clientCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  section: { padding: 16, borderRadius: 18, marginBottom: 16, elevation: 1 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
+  clientCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
   clientAvatar: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   clientAvatarText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   clientInfo: { flex: 1 },

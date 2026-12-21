@@ -7,6 +7,8 @@ export interface CreatePassagerRequest {
   nomPassager: string;
   telephone: string;
   nombre_sieges: number;
+  sieges?: number[];
+  accompagnants?: string[];
   tarif_paye?: number;
   tarif_unitaire?: number;
   reference?: string;
@@ -19,10 +21,15 @@ export interface UpdatePassagerRequest {
   nomPassager?: string;
   telephone?: string;
   nombre_sieges?: number;
+  sieges?: number[];
+  accompagnants?: string[];
   tarif_unitaire?: number;
 }
 
 export const passagersApi = {
+  async board(id: number, billet: string, solde_confirme?: number) {
+    return (await apiClient.post<{ voyageur: import('../types/models').Voyageur }>('/courses/' + id + '/embarquement', { billet, solde_confirme })).data.voyageur;
+  },
   async issue(id: number): Promise<Passager> {
     const response = await apiClient.post<{ data: Passager }>(`/passagers/${id}/billet`);
     return response.data.data;

@@ -13,6 +13,7 @@ const { useAuthStore } = require('../src/stores/authStore');
 const { usersApi } = require('../src/api/users');
 const { succursalesApi } = require('../src/api/succursales');
 const { chauffeursApi } = require('../src/api/chauffeurs');
+const { notificationsApi } = require('../src/api/notifications');
 const { supportApi } = require('../src/api/support');
 const { colisApi } = require('../src/api/colis');
 const { coursesApi } = require('../src/api/courses');
@@ -106,6 +107,15 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   });
   const id = trip.Idcource;
   assert.equal(trip.Idsuccursale, from);
+  const { download } = require('../src/api/documents');
+  const pdf = await download('manifeste',id,{},'pdf');
+  assert.equal(Buffer.from(pdf).subarray(0,5).toString(), '%PDF-');
+  assert.equal(Buffer.from(await download('manifeste',id,{},'xlsx')).subarray(0,2).toString(), 'PK');
+  const compact = (await coursesApi.getAll(1,undefined,true)).data[0];
+  assert.equal(compact.Idcource,id);
+  assert.ok(!('passagers' in compact));
+  assert.equal((await coursesApi.getAll(1,undefined,true,'#'+id)).total,1);
+  assert.equal((await coursesApi.getAll(1,undefined,true,'introuvable')).total,0);
   const parcel = await colisApi.create({ reference: 'box1', nomExpediteur: 'Marie', TelephoneExpedit: '123456',
     nomDestinateur: 'Paul', Poids: 2, prix: 100, devise: 'CDF', methode_calcul_prix: 'manuel', Idagence: agency.Idagence });
   const parcelId = parcel.data.Idcolis;
@@ -114,20 +124,32 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   await coursesApi.attachColis(id, [parcelId]);
   await login('driver', 'chauffeur');
   assert.deepEqual((await coursesApi.getAll()).data.map(row => row.Idcource), [id]);
+  assert.equal((await coursesApi.getAll(1,'en_attente',true)).data[0].Idcource,id);
+  const assigned = (await notificationsApi.getAll()).data[0];
+  assert.equal(assigned.resource_id, id);
+  assert.equal(assigned.type, 'course');
+  await notificationsApi.markAsRead(assigned.IdNotification);
+  assert.equal(await notificationsApi.count(), 0);
   await coursesApi.signal(id, 'depart');
+  assert.ok((await coursesApi.getById(id)).depart_signale_le);
   await login('depart', 'adminSuccursale');
   assert.ok((await coursesApi.getById(id)).depart_signale_le);
+  assert.equal((await notificationsApi.getAll(1, true)).data[0].titre, 'Départ signalé');
   await coursesApi.update(id, { statut_enum: 'en_cours' });
   await login('driver', 'chauffeur');
+  assert.equal((await coursesApi.getAll(1,'en_cours',true)).data[0].Idcource,id);
   const ticket = await supportApi.create({ sujet: 'Péage', categorie: 'Finances', priorite_ENUM: 'haute',
     message: 'Je souhaite vérifier la prise en compte de ma dépense de péage.' });
   const ticketId = ticket.IdTicketSupp;
   await assert.rejects(supportApi.update(ticketId, { statut_ENUM: 'en_cours' }), e => e.response?.status === 403);
-  const expense = { reference_saisie: 'peage', Libelle: 'Péage', typeDepense_ENUM: 'autre',
+  const links = await depensesApi.links(agency.Idagence,from);
+  assert.ok(links.courses.some(course=>course.Idcource===id));
+  const expense = { Idcource: id, poste: 'peage', reference_saisie: 'peage', Libelle: 'Péage', typeDepense_ENUM: 'autre',
     Montant: '500', devise: 'CDF', mode_paiement_Enum: 'especes', Date_Depense: '2026-01-01' };
   await depensesApi.create(expense);
   await depensesApi.create(expense);
   await coursesApi.signal(id, 'arrivee');
+  assert.ok((await coursesApi.getById(id)).arrivee_signale_le);
   assert.equal((await login('arrivee', 'adminSuccursale')).Idsuccursale, to);
   await assert.rejects(supportApi.detail(ticketId), e => e.response?.status === 404);
   const arrived = await coursesApi.getById(id);
@@ -152,6 +174,10 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   await supportApi.reply(ticketId, 'Dépense enregistrée.');
   await assert.rejects(colisApi.update(parcelId, delivery), e => e.response?.status === 403);
   await login('arrivee', 'adminSuccursale');
+  const inbox = await notificationsApi.getAll();
+  assert.equal(inbox.data.filter(n => n.type === 'colis').length, 1);
+  await notificationsApi.markAll(inbox.data[0].IdNotification);
+  assert.equal(await notificationsApi.count(), 0);
   await colisApi.update(parcelId, delivery);
   await colisApi.update(parcelId, { statut_enum: 'recupere' });
   assert.equal(await count('recu'), 0);
@@ -159,6 +185,7 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   await login('agency', 'adminAgence');
   await supportApi.update(ticketId, { statut_ENUM: 'resolu', resolution: 'Péage comptabilisé.' });
   await supportApi.update(ticketId, { statut_ENUM: 'ferme' });
+  assert.ok((await notificationsApi.getAll()).data.some(n => n.type === 'retrait' && n.resource_id === parcelId));
   const closed = await coursesApi.getById(id);
   assert.ok(closed.depart_confirme_le && closed.arrivee_confirme_le);
   const profile = (await chauffeursApi.getById(user.id)).chauffeur;
@@ -166,6 +193,8 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   assert.equal(Number(profile.revenu), 200);
   assert.equal((await transactionsApi.report()).CDF.solde, 1500);
   assert.equal((await depensesApi.getAll()).total, 1);
+  const profit = (await apiClient.get('/finances/rentabilite?devise=CDF')).data.data;
+  assert.equal(profit.courses.find(c => c.id === id).postes.peage, 50000);
   assert.equal((await transactionsApi.getAll()).total, 1);
   await login('driver', 'chauffeur');
   const detail = await supportApi.detail(ticketId);

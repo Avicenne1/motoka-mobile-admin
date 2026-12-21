@@ -1,3 +1,5 @@
+import { ContactActions } from '../../components/DetailSummary';
+import ChoiceRow from '../../components/ChoiceRow';
 import Payroll from './Payroll';
 import { refreshAccounts } from '../users/shared';
 import React, { useState } from 'react';
@@ -210,6 +212,7 @@ const ChauffeurDetailScreen = () => {
               <StatusBadge status={profil.statut_Enum} />
             </TouchableOpacity>
           </View>
+          <ContactActions phone={user?.telephone} email={user?.email}/>
 
           {/* KPI Grid */}
           <View style={styles.kpiGrid}>
@@ -224,18 +227,9 @@ const ChauffeurDetailScreen = () => {
           {[user.agence.nom, user.succursale?.nom].filter(Boolean).join(' · ')}
         </Text>}
         {/* Tabs */}
-        <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
-          {(['profil', 'courses', 'salaires'] as const).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, activeTab === tab && { borderBottomWidth: 2, borderBottomColor: theme.primary }]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabText, { color: activeTab === tab ? theme.primary : theme.textSecondary }]}>
-                {tab === 'profil' ? 'Profil' : tab === 'courses' ? 'Courses' : 'Salaires'}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={{marginBottom:16,marginHorizontal:16}}>
+          <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
+            options={(['profil', 'courses', 'salaires'] as const).map(tab=>({value:tab,label:tab === 'profil' ? 'Profil' : tab === 'courses' ? 'Courses' : 'Salaires'}))}/>
         </View>
 
         {/* Actions */}
@@ -366,7 +360,7 @@ const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value:
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { flex: 1 },
-  headerCard: { padding: 20, borderRadius: 16, margin: 16, marginBottom: 16, elevation: 2 },
+  headerCard: { padding: 16, borderRadius: 22, margin: 16, marginBottom: 16, elevation: 2 },
   headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   avatar: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   avatarText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
@@ -384,8 +378,8 @@ const styles = StyleSheet.create({
   kpiIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
   kpiValue: { fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
   kpiLabel: { fontSize: 11 },
-  section: { padding: 16, borderRadius: 16, margin: 16, marginBottom: 16, elevation: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
+  section: { padding: 16, borderRadius: 18, margin: 16, marginBottom: 16, elevation: 1 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
   agenceCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10 },
   agenceIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   agenceInfo: { flex: 1 },

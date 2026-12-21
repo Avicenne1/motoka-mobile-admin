@@ -1,5 +1,6 @@
+import { ListSkeleton, SearchBar } from '../../components/ListHeader';
 import React, { useState, useEffect } from 'react';
-import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MoreStackParamList } from '../../navigation/AppNavigator';
@@ -37,9 +38,7 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
     onEndReached={() => { if (list.hasNextPage && !list.isFetching && !list.error) void list.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 12 }}>
       <Action label="Créer un utilisateur" onPress={() => navigation.navigate('UserForm')} />
-      <TextInput style={{ backgroundColor: theme.surface, color: theme.text, padding: 14, borderRadius: 10 }}
-        placeholder="Nom, e-mail ou téléphone" placeholderTextColor={theme.textMuted}
-        value={search} onChangeText={setSearch} maxLength={100} />
+      <SearchBar value={search} change={setSearch} hint="Nom, e-mail ou téléphone"/>
       <TouchableOpacity onPress={() => setExpanded(!expanded)} style={{ paddingVertical: 6 }}>
         <Text style={{ color: theme.primary, fontWeight: '600' }}>
           {expanded ? 'Masquer les filtres' : 'Filtres'} ({count}) · {list.data?.pages[0].total ?? '…'} comptes
@@ -54,7 +53,7 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
       </View>}
     </View>}
     ListEmptyComponent={!list.isFetching && !list.error ? <Text style={{ color: theme.textSecondary }}>Aucun compte trouvé.</Text> : null}
-    ListFooterComponent={list.isFetching ? <ActivityIndicator color={theme.primary} /> :
+    ListFooterComponent={list.isLoading ? <ListSkeleton/> : list.isFetching ? <ActivityIndicator color={theme.primary} /> :
       list.error ? <Action label={list.error.message + ' · Réessayer'} onPress={() => list.refetch()} /> : null}
     renderItem={({ item }) => <TouchableOpacity style={[styles.card, { backgroundColor: theme.surface }]}
       onPress={() => navigation.navigate('UserDetail', { id: item.id })}>

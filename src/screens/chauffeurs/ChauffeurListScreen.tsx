@@ -1,3 +1,4 @@
+import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 // src/screens/chauffeurs/ChauffeurListScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  ScrollView, TextInput,
 } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
@@ -136,66 +136,24 @@ const ChauffeurListScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Chauffeurs</Text>
-        <View style={[styles.countBadge, { backgroundColor: theme.primary + '20' }]}>
-          <Text style={[styles.countText, { color: theme.primary }]}>
-            {data?.pages[0].total || 0}
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: theme.primary }]}
-          onPress={() => navigation.navigate('ChauffeurForm')}
-        >
-          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
-      </View>
-
-      <TextInput placeholder="Nom, téléphone ou permis" placeholderTextColor={theme.textMuted}
-        style={{ marginHorizontal: 16, padding: 12, color: theme.text, backgroundColor: theme.surface, borderRadius: 12 }}
-        value={search} onChangeText={setSearch} />
-      {error && <Text style={{ color: theme.error }} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
-      <ScrollView 
-        horizontal 
-        showsHorizontalScrollIndicator={false} 
-        style={styles.filterContainer}
-        contentContainerStyle={styles.filterContent}
-      >
-        {[
+      <ListHeader back={()=>navigation.goBack()} title="Chauffeurs" action="Nouveau"
+        add={() => navigation.navigate('ChauffeurForm')}
+        total={data?.pages[0]?.total} query={search} change={setSearch} hint="Nom, téléphone ou permis"
+        options={[
         { label: 'Tous', value: undefined as StatutChauffeurEnum | undefined },
         { label: 'Incomplets', value: 'incomplet' as const },
         { label: 'Disponibles', value: 'dispo' as StatutChauffeurEnum | undefined },
         { label: 'En course', value: 'en_course' as StatutChauffeurEnum | undefined },
         { label: 'En congé', value: 'conge' as StatutChauffeurEnum | undefined },
         { label: 'Suspendus', value: 'suspendu' as StatutChauffeurEnum | undefined },
-      ].map((btn) => (
-          <TouchableOpacity
-            key={btn.label}
-            style={[
-              styles.filterButton,
-              { 
-                backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
-                borderColor: theme.border,
-              },
-            ]}
-            onPress={() => {
-              setFilterStatus(btn.value);
-            }}
-          >
-            <Text style={[
-              styles.filterText,
-              { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
-            ]}>
-              {btn.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
+      ]} selected={filterStatus} select={setFilterStatus}
+      />
+      {error && <Text style={{color:theme.error,padding:12}} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
       {isLoading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
+        <ListSkeleton/>
       ) : (
         <FlatList
+          ListFooterComponent={isFetching && !isRefetching ? <ActivityIndicator color={theme.primary}/> : null}
           data={chauffeurs}
           keyExtractor={(item) => item.id.toString()}
           renderItem={({ item }) => (
@@ -218,37 +176,20 @@ const ChauffeurListScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  countBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
-  countText: { fontSize: 14, fontWeight: '600' },
   list: { padding: 12 },
-  item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
+  item: { padding: 16, borderRadius: 18, borderWidth: 1 },
   itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   avatar: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   avatarText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   itemContent: { flex: 1 },
   itemTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
   itemSubtitle: { fontSize: 13 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '500' },
-  itemFooter: { flexDirection: 'row', justifyContent: 'space-between' },
-  itemMeta: { fontSize: 12 },
+  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 16 },
+  badgeText: { fontSize: 12, fontWeight: '600' },
+  itemFooter: { gap: 8, flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'space-between' },
+  itemMeta: { fontSize: 13, flexShrink: 1 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
-  loader: { flex: 1, justifyContent: 'center' },
-  addButton: {
-    marginLeft: 12,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterContainer: { flexGrow: 0, flexShrink: 0 },
-  filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-  filterButton: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, marginRight: 8 },
-  filterText: { fontSize: 12, fontWeight: '500' },
 
 });
 

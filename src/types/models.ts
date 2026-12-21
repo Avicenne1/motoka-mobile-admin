@@ -196,6 +196,7 @@ export interface Course {
   Iditinerary: number;
 
   departureTime?: string | null;
+  arrivalTime?: string | null;
   passengers?: number | null;
   load?: string | null;
 
@@ -212,13 +213,11 @@ export interface Notification {
   IdNotification: number;
   titre: string;
   message: string;
-  canal_ENUM: CanalEnum;
-  destinataire?: string;
-  statutNotification_ENUM: StatutNotificationEnum;
-  Idagence?: number;
+  type: 'course' | 'colis' | 'retrait' | 'support' | 'salaire';
+  resource_id: number;
   created_at: string;
-  updated_at: string;
-  isRead?: boolean;
+  lu_le: string | null;
+  isRead: boolean;
 }
 
 export interface LoginRequest {
@@ -325,6 +324,7 @@ export interface TrackingGPS {
 }
 
 export interface CourseDetail extends Course {
+  passages?: { Idsuccursale: number; le: string }[] | null;
   passagers?: Passager[];
   capacite_sieges?: number;
   itinerary?: Itineraire | null;
@@ -422,6 +422,10 @@ export interface LedgerEntry {
 export interface Depense extends LedgerEntry {
   IdSalaireChauffeur?: number | null;
   IdMaintenance?: number | null;
+  Idcource?: number | null;
+  Idvehicule?: number | null;
+  litres?: string | null;
+  poste?: string | null;
   IdDepense: number;
   Libelle: string;
   Montant: number | string;
@@ -451,6 +455,7 @@ export interface Succursale {
 }
 
 export interface Itineraire {
+  etapes?: { Idsuccursale: number; nom: string; ville: string; adresse: string }[] | null;
   agence?: { nom: string };
   branch_depart?: { nom: string; ville: string } | null;
   branch_arrivee?: { nom: string; ville: string } | null;
@@ -472,7 +477,9 @@ export interface Itineraire {
   Idsuccursale_arrivee?: number | null;
 }
 
+export type Voyageur = { paye_centimes?: number; id: number; nom: string | null; siege: number | null; billet: string | null; embarque_le: string | null };
 export interface Passager {
+  voyageurs?: Voyageur[];
   Idpassager: number;
   nomPassager: string;
   telephone?: string;
@@ -480,6 +487,8 @@ export interface Passager {
   tarif_paye: number | string;
   tarif_unitaire: string | number | null;
   billet: string | null;
+  sieges?: number[] | null;
+  embarque_le?: string | null;
   annule_le: string | null;
   devise: string;
   Idcource: number;
@@ -498,6 +507,7 @@ export interface CreateCourseRequest {
   Idvehicule?: number;
   Idsuccursale?: number;
   departureTime?: string;
+  arrivalTime?: string;
   passengers?: number;
   poids_total?: number;
   PrixReel?: number;

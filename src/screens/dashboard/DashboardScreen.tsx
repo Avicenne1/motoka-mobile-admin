@@ -18,7 +18,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from '../../navigation/AppNavigator';
 import { agencesApi } from '../../api/agences';
-import { transactionsApi } from '../../api/transactions';
+import StatisticsPanel from './StatisticsPanel';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Course, Agence, Vehicule, ChauffeurUser } from '../../types/models';
 
@@ -107,29 +107,12 @@ const DashboardScreen = () => {
     queryFn: () => coursesApi.getAll(1),
   });
    
-  const { data: report } = useQuery({
-    queryKey: ['finance', 'report', 'agencies', {}],
-    queryFn: () => transactionsApi.report(),
-  });
-  const revenus = report ? Object.entries(report).map(([currency, row]) =>
-    row.recettes.toLocaleString('fr-FR') + ' ' + currency).join('\n') || '0 CDF' : '—';
 
-  const alertes = React.useMemo(() => {
-    let count = 0;
-    const vehiculesData = (vehicules as any)?.data;
-    if (vehiculesData) {
-      count += vehiculesData.filter((v: any) => v.statut === 'maintenance' || v.statut === 'hors_service').length;
-    }
-
-    return count.toString();
-  }, [vehicules]);
   const stats = {
     agences: agences?.total?.toString() ?? '0',
     vehicules: vehicules?.total?.toString() ?? '0',
     courses: courses?.total?.toString() ?? '0',
     chauffeurs: chauffeurs?.total?.toString() ?? '0',
-    revenus: revenus,
-    alertes: alertes,
   };
 
   const recentActivities = React.useMemo(() => {
@@ -141,7 +124,7 @@ const DashboardScreen = () => {
         items.push({
           id: item.Idagence ?? item.id,
           title: `Nouvelle agence: ${item.nom}`,
-          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          time: item.created_at ?? '',
           type: 'agence',
         });
       });
@@ -153,7 +136,7 @@ const DashboardScreen = () => {
         items.push({
           id: item.id,
           title: `Nouveau véhicule: ${item.immatriculation}`,
-          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          time: item.created_at ?? '',
           type: 'vehicule',
         });
       });
@@ -165,7 +148,7 @@ const DashboardScreen = () => {
         items.push({
           id: item.id,
           title: `Nouveau chauffeur: ${item.name}`,
-          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          time: item.created_at ?? '',
           type: 'chauffeur',
         });
       });
@@ -177,14 +160,14 @@ const DashboardScreen = () => {
         items.push({
           id: item.Idcource ?? item.id,
           title: `Course: ${item.nomCourse || `#${item.Idcource ?? item.id}`}`,
-          time: item.created_at ? new Date(item.created_at).toLocaleString('fr-FR') : 'Date inconnue',
+          time: item.created_at ?? '',
           type: 'course',
         });
       });
     }
 
     items.sort((a, b) => {
-      const dateDiff = new Date(b.time).getTime() - new Date(a.time).getTime();
+      const dateDiff = (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0);
       if (dateDiff !== 0) return dateDiff;
       return b.id - a.id;
     });
@@ -233,14 +216,14 @@ const DashboardScreen = () => {
       </View>
 
       {/* Stats Grid */}
+      <Text style={{ marginHorizontal: 16, marginTop: 14, fontWeight: '600', color: theme.text }}>Vue d’ensemble · Toutes périodes</Text>
       <View style={styles.statsGrid}>
         <StatCard title="Agences" value={stats.agences} icon="office-building" color={theme.primary} />
         <StatCard title="Véhicules" value={stats.vehicules} icon="truck" color={theme.success} />
         <StatCard title="Courses" value={stats.courses} icon="map-marker-path" color={theme.info} />
         <StatCard title="Chauffeurs" value={stats.chauffeurs} icon="account-group" color={theme.warning} />
-        <StatCard title="Recettes" value={stats.revenus} icon="cash" color={theme.success} />
-        <StatCard title="Alertes" value={stats.alertes} icon="alert-circle" color={theme.error} />
       </View>
+
 
       {/* Quick Actions */}
       <View style={styles.section}>
@@ -248,12 +231,13 @@ const DashboardScreen = () => {
           Actions rapides
         </Text>
         <View style={styles.actionsRow}>
-          <QuickAction icon="plus" label="Nouvelle agence" color={theme.primary} onPress={() => navigation.navigate('Agences')} />
-          <QuickAction icon="truck-plus" label="Ajouter véhicule" color={theme.success} onPress={() => navigation.navigate('Vehicules')} />
-          <QuickAction icon="routes" label="Nouvelle course" color={theme.info} onPress={() => navigation.navigate('Courses')} />
-          <QuickAction icon="account-plus" label="Ajouter chauffeur" color={theme.warning} onPress={() => navigation.navigate('More')} />
+          <QuickAction icon="plus" label="Nouvelle agence" color={theme.primary} onPress={() => navigation.navigate('Agences', {screen:'AgenceForm',initial:false,params:{}})} />
+          <QuickAction icon="truck-plus" label="Ajouter véhicule" color={theme.success} onPress={() => navigation.navigate('Vehicules', {screen:'VehiculeForm',initial:false,params:{}})} />
+          <QuickAction icon="routes" label="Nouvelle course" color={theme.info} onPress={() => navigation.navigate('Courses', {screen:'CourseForm',initial:false,params:{}})} />
+          <QuickAction icon="account-plus" label="Ajouter chauffeur" color={theme.warning} onPress={() => navigation.navigate('More', {screen:'Chauffeurs',initial:false,params:{screen:'ChauffeurForm',initial:false,params:{}}})} />
         </View>
       </View>
+      <StatisticsPanel />
 
       {/* Recent Activity */}
       <View style={styles.section}>
@@ -269,7 +253,7 @@ const DashboardScreen = () => {
                   {activity.title}
                 </Text>
                 <Text style={[styles.activityTime, { color: theme.textMuted }]}>
-                  {activity.time}
+                  {activity.time ? new Date(activity.time).toLocaleString('fr-FR') : 'Date inconnue'}
                 </Text>
               </View>
             </View>

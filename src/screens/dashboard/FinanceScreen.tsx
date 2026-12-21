@@ -1,3 +1,7 @@
+import ChoiceRow from '../../components/ChoiceRow';
+import ProfitPanel from './ProfitPanel';
+import { DocumentActions, AgencyLogo } from '../../components/DocumentActions';
+import { period } from '../../api/documents';
 import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
@@ -15,6 +19,7 @@ import SelectField from '../../components/forms/SelectField';
 import { Action, ScopeFields, styles } from '../users/shared';
 
 const categories = {
+  peage: 'Péage', stationnement: 'Stationnement', mission: 'Frais de mission', reparation: 'Réparation',
   course: 'Course', colis: 'Colis', abonnements: 'Abonnement', autre: 'Autre',
   carburant: 'Carburant', salaire: 'Salaire', maintenance: 'Maintenance', assurance: 'Assurance', taxe: 'Taxe',
 };
@@ -75,6 +80,10 @@ function EntryCard({ item, manage }: { item: Entry; manage: boolean }) {
     </Text>
     <Text style={{ color }}>{[localDate(expense ? item.Date_Depense : item.Date_Paiement), item.agence?.nom, item.succursale?.nom].filter(Boolean).join(' · ')}</Text>
     <Text style={{ color }}>{item.mode_paiement_Enum ? modes[item.mode_paiement_Enum] : 'Mode non renseigné'}
+      {expense && item.Idcource ? ' · Course n° ' + item.Idcource : ''}
+      {expense && item.Idvehicule ? ' · Véhicule n° ' + item.Idvehicule : ''}
+      {expense && item.litres ? ' · ' + item.litres + ' L' : ''}
+      {expense && item.poste ? ' · ' + categories[item.poste as keyof typeof categories] : ''}
       {expense && item.IdMaintenance ? ' · Entretien n° ' + item.IdMaintenance : ''}
       {expense && item.IdSalaireChauffeur ? ' · Paie n° ' + item.IdSalaireChauffeur : ''}
       {!expense && item.Idcource ? ' · Course n° ' + item.Idcource : ''}
@@ -100,6 +109,7 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
   const [branch, setBranch] = useState(String(user?.Idsuccursale ?? ''));
   const [du, setStart] = useState('');
   const [au, setEnd] = useState('');
+  const periods = (['Jour','Mois','Année'] as const).map(value=>({value,label:value+' en cours',range:period(day(),value)}));
   const [currency, setCurrency] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [filters, setFilters] = useState<FinanceFilters>({});
@@ -116,8 +126,11 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       {manage && <ScopeFields filter agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }} onBranch={setBranch} />}
       <SelectField label="Devise" value={currency} onSelect={setCurrency} options={[{ value: '', label: 'Toutes les devises' }, ...currencies]} />
-      <FormField label="Du (AAAA-MM-JJ)" value={du} onChangeText={setStart} maxLength={10} />
-      <FormField label="Au (AAAA-MM-JJ)" value={au} onChangeText={setEnd} maxLength={10} />
+      <ChoiceRow label="Période" options={periods}
+        selected={periods.find(p=>p.range.du===du && p.range.au===au)?.value}
+        select={kind=>{const range=period(day(),kind); setStart(range.du); setEnd(range.au);}}/>
+      <DateField label="Du" value={du} max={day()} today={day()} onSelect={value => { setStart(value); if (au && au < value) setEnd(''); }} />
+      <DateField label="Au" value={au} min={du} max={day()} today={day()} onSelect={setEnd} />
       <Text style={{ color: theme.textSecondary }}>Dates incluses, heure de Lubumbashi. Laissez les dates vides pour tout l’historique.</Text>
     </View>
     <Action label="Appliquer les filtres" onPress={() => {
@@ -138,6 +151,7 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
     onEndReached={() => { if (tab !== 'Bilan' && ledger.hasNextPage && !ledger.isFetching) void ledger.fetchNextPage(); }}
     renderItem={({ item }) => <EntryCard item={item} manage={manage} />}
     ListHeaderComponent={<View style={{ gap: 12 }}>
+      <Action label="Caisse journalière" onPress={() => navigation.navigate('CashDay')} />
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {(['Bilan', 'Recettes', 'Dépenses'] as const).map(label => <TouchableOpacity key={label} onPress={() => setTab(label)}
           style={{ flex: 1, paddingVertical: 13, borderRadius: 12, backgroundColor: tab === label ? theme.primary : theme.surface }}>
@@ -156,6 +170,13 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
       </View>}
       {query.error && <Text style={{ color: theme.error }} onPress={() => query.refetch()}>{query.error.message} · Réessayer</Text>}
       {query.isLoading && <ActivityIndicator />}
+      {tab === 'Bilan' && report.data && !report.error && <View style={[styles.card, { backgroundColor: theme.surface }]}>
+        <Text style={[styles.heading, { color: theme.text }]}>Rapport financier</Text>
+        <DocumentActions type="finances" params={filters} />
+        {role === 'adminAgence' && !!user?.Idagence && <AgencyLogo id={user.Idagence} />}
+        {role === 'superAdmin' && !!filters.Idagence && <AgencyLogo id={filters.Idagence} />}
+      </View>}
+      {tab === 'Bilan' && report.data && <ProfitPanel filters={filters} />}
       {tab === 'Bilan' && report.data && <Balance values={report.data} />}
     </View>}
     ListEmptyComponent={tab !== 'Bilan' && !query.isLoading && !query.error ? <Text style={{ color: theme.text }}>Aucune écriture</Text> : null} />;
@@ -174,38 +195,66 @@ export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreSt
   const [currency, setCurrency] = useState(route.params.devise ?? 'CDF');
   const [mode, setMode] = useState('especes');
   const [type, setType] = useState('autre');
+  const [trip, setTrip] = useState(String(route.params.courseId ?? ''));
+  const [vehicle, setVehicle] = useState('');
+  const [litres, setLitres] = useState('');
+  const links = useQuery({
+    queryKey: ['expense-links', user?.id, agency, branch], enabled: expense && !!agency,
+    queryFn: () => depensesApi.links(Number(agency), Number(branch) || undefined),
+  });
+  const missingTrip = !!trip && !links.data?.courses.some(t=>String(t.Idcource)===trip);
+  const special = ['peage','stationnement','mission','reparation'].includes(type);
+  const category = special ? (type === 'reparation' ? 'maintenance' : 'autre') : type;
+  const volume = type === 'carburant' ? litres.trim().replace(',', '.') : '';
+  const validVolume = !volume || (/^\d{1,8}([.]\d{1,2})?$/.test(volume) && Number(volume) > 0);
+  const clearLinks = () => { setTrip(''); setVehicle(''); };
   const [reference, setReference] = useState('');
   const [key] = useState(() => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
   const save = useMutation({
     mutationFn: async () => {
       const base = { Idagence: Number(agency), Idsuccursale: Number(branch) || undefined, devise: currency,
         reference_saisie: key, mode_paiement_Enum: mode as ModePaiementEnum };
-      if (expense) await depensesApi.create({ ...base, Libelle: label.trim(), Montant: amount, Date_Depense: date, typeDepense_ENUM: type as Depense['typeDepense_ENUM'] });
+      if (expense) await depensesApi.create({ ...base, Libelle: label.trim(), Montant: amount, Date_Depense: date, Idcource: Number(trip) || undefined,
+        Idvehicule: Number(vehicle) || undefined, poste: special ? type : undefined, litres: volume || undefined,
+        typeDepense_ENUM: category as Depense['typeDepense_ENUM'] });
       else await transactionsApi.create({ ...base, description: label.trim(), montant: amount, Date_Paiement: date,
         Type_Transaction_Enum: type as TypeTransactionEnum, reference_paiement: reference.trim() || undefined });
     },
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['finance'] }); navigation.goBack(); },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['finance'] }); void client.invalidateQueries({ queryKey: ['cashDay'] }); navigation.goBack(); },
     onError: e => Alert.alert('Enregistrement impossible', e.message),
   });
   const valid = /^\d+([.]\d{1,2})?$/.test(amount) && Number(amount) > 0;
   return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       <Text style={{ color: theme.textSecondary }}>Saisissez uniquement les opérations qui ne figurent pas déjà dans le journal.</Text>
-      <ScopeFields agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }} onBranch={setBranch} />
+      <ScopeFields agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); clearLinks(); }}
+        onBranch={v => { setBranch(v); clearLinks(); }} />
+      {expense && !!agency && <>
+        <SelectField label="Course concernée" value={trip} onSelect={v => { setTrip(v); setVehicle(''); }}
+          error={links.error?.message ?? (missingTrip && !links.isLoading ? 'Course indisponible. Vérifiez votre affectation.' : undefined)} options={[{ value: '', label: 'Sans course' }, ...(links.data?.courses ?? []).map(t =>
+            ({ value: String(t.Idcource), label: '#' + t.Idcource + ' · ' + t.nomCourse }))]} />
+        {!!trip && <Text style={{ color: theme.textSecondary }}>Le véhicule et la succursale de départ sont repris de la course.</Text>}
+        {!trip && role !== 'chauffeur' && <SelectField label="Véhicule concerné" value={vehicle} onSelect={setVehicle}
+          options={[{ value: '', label: 'Sans véhicule' }, ...(links.data?.vehicules ?? []).map(v =>
+            ({ value: String(v.Idvehicule), label: v.immatriculation }))]} />}
+        {links.error && <Action label="Recharger les affectations" onPress={() => links.refetch()} />}
+      </>}
       <FormField label="Libellé" required value={label} maxLength={expense ? 50 : 255} onChangeText={setLabel} />
       <SelectField label="Catégorie" value={type} onSelect={setType}
-        options={(expense ? ['carburant', 'salaire', 'maintenance', 'assurance', 'taxe', 'autre'].filter(t => role !== 'chauffeur' || t !== 'salaire') : ['autre', 'abonnements', 'course', 'colis'])
+        options={(expense ? ['carburant', 'peage', 'stationnement', 'mission', 'reparation', 'salaire', 'maintenance', 'assurance', 'taxe', 'autre'].filter(t => role !== 'chauffeur' || t !== 'salaire') : ['autre', 'abonnements', 'course', 'colis'])
           .map(value => ({ value, label: categories[value as keyof typeof categories] }))} />
+      {expense && type === 'carburant' && <FormField label="Volume acheté (litres)" keyboardType="decimal-pad"
+        value={litres} onChangeText={setLitres} error={validVolume ? undefined : 'Volume positif avec deux décimales maximum.'} />}
       <FormField label="Montant" required value={amount} onChangeText={v => setAmount(v.replace(',', '.'))} keyboardType="decimal-pad"
         error={amount && !valid ? 'Montant positif avec deux décimales maximum.' : undefined} />
       <SelectField label="Devise" value={currency} onSelect={setCurrency} options={currencies} />
       {expense && type === 'salaire' && <Text style={{ color: theme.text }}>Les paiements enregistrés dans la fiche chauffeur sont déjà comptabilisés.</Text>}
       <SelectField label="Paiement" value={mode} onSelect={setMode} options={Object.entries(modes).map(([value, label]) => ({ value, label }))} />
       {!expense && <FormField label="Référence de paiement" value={reference} maxLength={50} onChangeText={setReference} />}
-      <DateField label="Date" required value={date} onSelect={setDate}
+      <DateField label="Date" required today={day()} max={day()} value={date} onSelect={setDate}
         error={!validDate(date) || date > day() ? 'Indiquez une date valide au plus tard aujourd’hui.' : undefined} />
     </View>
-    <Action label="Enregistrer" disabled={save.isPending || !agency || !label.trim() || !valid || !validDate(date) || date > day()}
+    <Action label="Enregistrer" disabled={save.isPending || missingTrip || !validVolume || !agency || !label.trim() || !valid || !validDate(date) || date > day()}
       onPress={() => Alert.alert(expense ? 'Enregistrer cette dépense ?' : 'Enregistrer cette recette ?', label + ' · ' + amount + ' ' + currency,
         [{ text: 'Retour' }, { text: 'Confirmer', onPress: () => save.mutate() }])} />
   </ScrollView>;

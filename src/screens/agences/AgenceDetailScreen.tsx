@@ -1,3 +1,5 @@
+import { ContactActions, Summary } from '../../components/DetailSummary';
+import { pretty } from '../../components/forms/calendar';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
@@ -159,7 +161,7 @@ const AgenceDetailScreen = () => {
               <Text style={styles.logoText}>{agence.nom.charAt(0).toUpperCase()}</Text>
             </View>
             <View style={styles.headerInfo}>
-              <Text style={[styles.agenceName, { color: theme.text }]} numberOfLines={1}>
+              <Text style={[styles.agenceName, { color: theme.text }]} numberOfLines={2}>
                 {agence.nom}
               </Text>
               <Text style={[styles.agenceSlug, { color: theme.textMuted }]}>
@@ -175,6 +177,13 @@ const AgenceDetailScreen = () => {
               {agence.statut_enum.toUpperCase()}
             </Text>
           </View>
+          <Summary items={[
+            ['Succursales',agence.succursales_count ?? '—','office-building'],
+            ['Véhicules',agence.vehicules_count ?? '—','truck'],
+            ['Chauffeurs',agence.chauffeurs_count ?? '—','account-group'],
+            ['Courses',agence.courses_count ?? '—','routes'],
+          ]}/>
+          <ContactActions phone={agence.telephone} email={agence.email}/>
         </View>
 
         {/* Contact Info */}
@@ -188,12 +197,8 @@ const AgenceDetailScreen = () => {
         </View>
 
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>Activité et abonnement</Text>
-          <InfoRow icon="office-building" label="Succursales" value={String(agence.succursales_count ?? 0)} />
-          <InfoRow icon="account-group" label="Chauffeurs" value={String(agence.chauffeurs_count ?? 0)} />
-          <InfoRow icon="truck" label="Véhicules" value={String(agence.vehicules_count ?? 0)} />
-          <InfoRow icon="routes" label="Courses" value={String(agence.courses_count ?? 0)} />
-          <InfoRow icon="calendar" label="Expiration" value={agence.ExpirationDate?.slice(0, 10) || 'Non définie'} />
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Abonnement</Text>
+          <InfoRow icon="calendar" label="Expiration" value={agence.ExpirationDate ? pretty(agence.ExpirationDate.slice(0,10)) : 'Non définie'} />
           <TouchableOpacity style={{ paddingVertical: 12 }} onPress={() => navigation.navigate('Abonnements', { agenceId })}>
             <Text style={{ color: theme.primary, fontWeight: '600' }}>Quotas et renouvellement</Text>
           </TouchableOpacity>
@@ -365,7 +370,7 @@ const ActionButton = ({ icon, label, color, onPress, disabled }: { icon: IconNam
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { padding: 16 },
-  headerCard: { padding: 20, borderRadius: 16, marginBottom: 16, elevation: 2 },
+  headerCard: { padding: 16, borderRadius: 22, marginBottom: 16, elevation: 2 },
   headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   logoPlaceholder: { width: 56, height: 56, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   logoText: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
@@ -377,9 +382,9 @@ const styles = StyleSheet.create({
   statusBar: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8 },
   statusDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
   statusText: { fontSize: 12, fontWeight: '600' },
-  section: { padding: 16, borderRadius: 16, marginBottom: 16, elevation: 1 },
+  section: { padding: 16, borderRadius: 18, marginBottom: 16, elevation: 1 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
   infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, marginBottom: 2 },

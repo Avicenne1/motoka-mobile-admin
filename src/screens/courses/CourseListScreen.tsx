@@ -1,3 +1,5 @@
+import ChoiceRow from '../../components/ChoiceRow';
+import { ListSkeleton } from '../../components/ListHeader';
 import { can } from '../../navigation/access';
 import { useAuthStore } from '../../stores/authStore';
 // src/screens/courses/CourseListScreen.tsx
@@ -10,9 +12,9 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Modal,
+  Keyboard,
   TextInput,
-  ScrollView,
+
 } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
@@ -23,201 +25,104 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CourseStackParamList } from '../../navigation/AppNavigator';
 
-const CourseItem = ({ 
-  course, 
-  onPress 
-}: { 
-  course: Course; 
-  onPress: () => void;
-}) => {
-  const theme = useThemeColors();
-  
-  const statusColors = {
-    en_attente: theme.warning,
-    en_cours: theme.info,
-    termine: theme.success,
-    annulee: theme.error,
-  };
-
-  const statusLabels = {
-    en_attente: 'En attente',
-    en_cours: 'En cours',
-    termine: 'Terminée',
-    annulee: 'Annulée',
-  };
-
-
-  return (
-    <TouchableOpacity
-      style={[styles.item, { backgroundColor: theme.surface, borderColor: theme.border }]}
-      onPress={onPress}
-      activeOpacity={0.8}
-    >
-      <View style={styles.itemHeader}>
-        <View style={[styles.iconContainer, { backgroundColor: theme.primary + '20' }]}>
-          <MaterialCommunityIcons name={course.type_course === 'colis' ? 'package-variant-closed' : course.type_course === 'mixte' ? 'truck-delivery' : 'bus'} size={20} color={theme.primary} />
-        </View>
-        <View style={styles.itemContent}>
-          <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
-            {course.nomCourse}
-          </Text>
-          <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]}>
-            {course.AdresseDepart || 'Départ non défini'} → {course.AdresseArrive || 'Arrivée non définie'}
-          </Text>
-          {((course.depart_signale_le && !course.depart_confirme_le) || (course.arrivee_signale_le && !course.arrivee_confirme_le)) &&
-            !['termine', 'annulee'].includes(course.statut_enum) &&
-            <Text style={{ color: theme.warning }}>{course.arrivee_signale_le ? 'Arrivée signalée' : 'Départ signalé'}</Text>}
-        </View>
-        <View style={[styles.badge, { backgroundColor: statusColors[course.statut_enum] + '20' }]}>
-          <Text style={[styles.badgeText, { color: statusColors[course.statut_enum] }]}>
-            {statusLabels[course.statut_enum]}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.itemFooter}>
-        <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="cash" size={12} /> {course.PrixReel?.toLocaleString() || 'N/A'} CDF
-        </Text>
-        <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="map-marker-distance" size={12} /> {course.Distance_Km || 'N/A'} km
-        </Text>
-      </View>
-    </TouchableOpacity>
-  );
-};
-
-const CourseListScreen = () => {
-  const role = useAuthStore(state => state.role);
-  const theme = useThemeColors();
-  const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
-  const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
-  const { data, error, isLoading, isRefetching, refetch, hasNextPage, fetchNextPage, isFetching } = useInfiniteQuery({
-    queryKey: ['courses', 'list', filterStatus], refetchInterval: 30000,
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam, filterStatus),
-    getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
-  });
-  const courses = data?.pages.flatMap(page => page.data) ?? [];
-  const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
-
-  const filterButtons: { label: string; value: StatutCourseEnum | undefined }[] = [
+const states = [
   { label: 'Toutes', value: undefined },
-  { label: 'Attente', value: 'en_attente' },
+  { label: 'En attente', value: 'en_attente' },
   { label: 'En cours', value: 'en_cours' },
   { label: 'Terminées', value: 'termine' },
   { label: 'Annulées', value: 'annulee' },
-];
+] as const;
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="map-marker-path" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucune course trouvée
-      </Text>
+function Trip({ course, open }: { course: Course; open: () => void }) {
+  const t = useThemeColors();
+  const status = course.statut_enum;
+  const color = status === 'annulee' ? t.error : status === 'termine' ? t.success : status === 'en_cours' ? t.info : t.warning;
+  const signal = status === 'en_attente' && course.depart_signale_le ? 'Départ à confirmer' :
+    status === 'en_cours' && course.arrivee_signale_le ? 'Arrivée à confirmer' : '';
+  const date = course.departureTime ? new Date(course.departureTime) : null;
+  const amount = course.PrixReel ?? course.PrixEstime;
+  return <TouchableOpacity accessibilityRole="button" activeOpacity={.75} onPress={open}
+    style={[s.card,{ backgroundColor:t.surface, borderColor:signal ? t.primary : t.border }]}>
+    <View style={s.row}>
+      <Text style={{color:t.textSecondary,fontWeight:'600',flex:1}}>#{course.Idcource} · {date ?
+        date.toLocaleDateString('fr-FR',{ day:'numeric',month:'short' })+' · '+date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : 'À planifier'}</Text>
+      <View style={[s.pill,{backgroundColor:color+'18'}]}>
+        <View style={[s.dot,{backgroundColor:color}]} />
+        <Text style={{color:t.text,fontSize:13,fontWeight:'600'}}>{status === 'termine' ? 'Terminée' : status === 'annulee' ? 'Annulée' : states.find(v=>v.value===status)?.label || status}</Text>
+      </View>
     </View>
-  );
+    <View style={s.row}>
+      <View style={{flex:1,gap:5}}>
+        <Text numberOfLines={2} style={{color:t.text,fontSize:18,fontWeight:'700'}}>{course.AdresseDepart || 'Départ'} → {course.AdresseArrive || 'Arrivée'}</Text>
+        <Text style={{color:t.textSecondary}} numberOfLines={1}>{course.nomCourse}</Text>
+      </View>
+      <MaterialCommunityIcons name="chevron-right" size={22} color={t.textSecondary} />
+    </View>
+    <View style={[s.row,{ borderTopWidth:StyleSheet.hairlineWidth,borderColor:t.border,paddingTop:10 }]}>
+      <MaterialCommunityIcons name={course.type_course==='colis'?'package-variant-closed':course.type_course==='mixte'?'truck':'bus'} color={t.primary} size={19} />
+      <Text style={{flex:1,color:t.textSecondary}}>{course.Distance_Km ? Number(course.Distance_Km).toLocaleString('fr-FR')+' km' : 'Distance inconnue'}</Text>
+      <Text style={{color:t.text,fontWeight:'700'}}>{amount != null ? Number(amount).toLocaleString('fr-FR')+' CDF' : 'Tarif à définir'}</Text>
+    </View>
+    {!!signal && <Text style={{color:t.primary,fontWeight:'700'}}>{signal} →</Text>}
+  </TouchableOpacity>;
+}
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>{role === 'chauffeur' ? 'Mes courses' : 'Courses'}</Text>
-        {can(role, 'CourseForm') && <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: theme.primary }]} 
-          onPress={() => navigation.navigate('CourseForm')}
-        >
-          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
+export default function CourseListScreen() {
+  const t = useThemeColors();
+  const { role, user } = useAuthStore();
+  const nav = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
+  const [status, filter] = useState<StatutCourseEnum>();
+  const [input, change] = useState('');
+  const [search, find] = useState('');
+  React.useEffect(() => {
+    const timer = setTimeout(() => find(input.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const q = useInfiniteQuery({
+    queryKey: ['courses','list',user?.id,status,search], refetchInterval: 30000, initialPageParam: 1,
+    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam,status,true,search),
+    retry: (n,e) => n < 2 && /Liste API|liste API|incomplète|connexion|serveur/i.test(e.message),
+    retryDelay: n => 500*(n+1),
+    getNextPageParam: page => page.current_page < page.last_page ? page.current_page+1 : undefined,
+  });
+  const results = q.data?.pages.flatMap(p => p.data) ?? [];
+  return <View style={{ flex:1,backgroundColor:t.background }}>
+    <View style={{paddingHorizontal:16,paddingTop:12,backgroundColor:t.surface,gap:12}}>
+      <View style={s.row}>
+        <Text style={{color:t.text,fontSize:25,fontWeight:'800',flex:1}}>Courses</Text>
+        {can(role,'CourseForm') && <TouchableOpacity style={[s.pill,{backgroundColor:t.primaryDark,minHeight:44}]} onPress={()=>nav.navigate('CourseForm')}>
+          <MaterialCommunityIcons name="plus" size={20} color="white" /><Text style={{color:'white',fontWeight:'700'}}>Nouvelle</Text>
         </TouchableOpacity>}
       </View>
-
-      <ScrollView 
-        horizontal 
-        showsHorizontalScrollIndicator={false} 
-        style={styles.filterContainer}
-        contentContainerStyle={styles.filterContent}
-      >
-        {filterButtons.map((btn) => (
-          <TouchableOpacity
-            key={btn.label}
-            style={[
-              styles.filterButton,
-              { 
-                backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
-                borderColor: theme.border,
-              },
-            ]}
-            onPress={() => {
-              setFilterStatus(btn.value);
-
-            }}
-          >
-            <Text style={[
-              styles.filterText,
-              { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
-            ]}>
-              {btn.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {error && <Text style={{ color: theme.error }} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
-      {isLoading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
-      ) : (
-        <FlatList
-          data={courses}
-          keyExtractor={(item) => item.Idcource.toString()}
-          renderItem={({ item }) => (
-            <CourseItem course={item} onPress={() => navigation.navigate('CourseDetail', { courseId: item.Idcource })} />
-          )}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
-          }
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.5}
-          ListEmptyComponent={error ? null : renderEmpty}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-        />
-      )}
-
+      <View style={[s.row,{paddingHorizontal:12,borderRadius:14,backgroundColor:t.background,borderWidth:1,borderColor:t.border}]}>
+        <MaterialCommunityIcons name="magnify" size={21} color={t.textSecondary} />
+        <TextInput value={input} onChangeText={change} maxLength={100} placeholder="Trajet, nom ou numéro" returnKeyType="search"
+          onSubmitEditing={()=>{find(input.trim());Keyboard.dismiss();}} placeholderTextColor={t.textSecondary} style={{flex:1,color:t.text,minHeight:48,fontSize:16}} />
+        {!!input && <TouchableOpacity hitSlop={10} accessibilityLabel="Effacer la recherche" onPress={()=>change('')}><MaterialCommunityIcons name="close-circle" size={21} color={t.textSecondary} /></TouchableOpacity>}
+      </View>
+      <View style={{paddingBottom:12}}>
+        <ChoiceRow label="Statut" options={states} selected={status} select={filter}/>
+      </View>
     </View>
-  );
-};
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  addButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  filterContainer: { maxHeight: 50 },
-  filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-  filterButton: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, marginRight: 8 },
-  filterText: { fontSize: 12, fontWeight: '500' },
-  list: { padding: 12 },
-  item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
-  itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  iconContainer: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  itemContent: { flex: 1 },
-  itemTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
-  itemSubtitle: { fontSize: 13 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '500' },
-  itemFooter: { flexDirection: 'row', justifyContent: 'space-between' },
-  itemMeta: { fontSize: 12 },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  emptyText: { fontSize: 16, marginTop: 16 },
-  loader: { flex: 1, justifyContent: 'center' },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold' },
-  modalBody: { marginBottom: 20 },
-  label: { fontSize: 14, marginBottom: 6, marginTop: 12 },
-  input: { height: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
-  submitButton: { height: 50, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+    <FlatList key={status+'-'+search} data={results} keyExtractor={v=>String(v.Idcource)}
+      contentContainerStyle={{padding:14,gap:10,paddingBottom:36}} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={q.isRefetching} tintColor={t.primary} onRefresh={()=>q.refetch()} />}
+      ListHeaderComponent={q.error && !q.isFetching ? <Text style={{color:t.error}} onPress={()=>q.refetch()}>{q.error.message} · Réessayer</Text> :
+        q.data ? <Text style={{color:t.textSecondary,fontWeight:'600'}}>{q.data.pages[0].total} résultat{q.data.pages[0].total===1?'':'s'}</Text> : null}
+      renderItem={({item})=><Trip course={item} open={()=>nav.navigate('CourseDetail',{courseId:item.Idcource})} />}
+      onEndReached={()=>{if(q.hasNextPage && !q.isFetching && !q.error) void q.fetchNextPage();}} onEndReachedThreshold={.35}
+      ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={t.primary} /> : null}
+      ListEmptyComponent={q.isLoading ? <ListSkeleton/> : q.error ? null :
+        <View style={{alignItems:'center',gap:12,padding:30}}>
+          <MaterialCommunityIcons name="map-search-outline" color={t.primary} size={40} />
+          <Text style={{color:t.text,fontSize:17,fontWeight:'700'}}>Aucune course trouvée</Text>
+          {!!(input || status) && <Text style={{color:t.primary,padding:12}} onPress={()=>{filter(undefined);change('');find('');}}>Réinitialiser les filtres</Text>}
+        </View>} />
+  </View>;
+}
+const s = StyleSheet.create({
+  row:{flexDirection:'row',alignItems:'center',gap:9},
+  pill:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,borderRadius:16,paddingHorizontal:12,paddingVertical:6},
+  dot:{width:7,height:7,borderRadius:4},
+  card:{borderRadius:18,padding:15,gap:11,borderWidth:StyleSheet.hairlineWidth},
 });
-
-export default CourseListScreen;
-

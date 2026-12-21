@@ -1,3 +1,4 @@
+import './src/api/background';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

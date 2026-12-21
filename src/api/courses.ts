@@ -29,6 +29,7 @@ export interface CreateCourseRequest {
   Idvehicule?: number | null;
 
   departureTime?: string | null;
+  arrivalTime?: string | null;
   passengers?: number;
   load?: string | null;
 
@@ -55,6 +56,10 @@ export const coursesApi = {
   async createClient(Idagence: number, nomClient: string, telephoneClient: string) {
     return (await apiClient.post<{ data: Client }>('/courses/clients', { Idagence, nomClient, telephoneClient })).data.data;
   },
+  async passage(id: number, Idsuccursale: number) {
+    await apiClient.post('/courses/' + id + '/signaler', { etape: 'passage', Idsuccursale });
+  },
+
   async signal(id: number, etape: 'depart' | 'arrivee') {
     await apiClient.post('/courses/' + id + '/signaler', { etape });
   },
@@ -62,9 +67,11 @@ export const coursesApi = {
     const response = await apiClient.get<{ data: Client[] }>('/courses/clients', { params: { Idagence } });
     return response.data.data;
   },
-  getAll: async (page = 1, status?: string): Promise<PaginatedResponse<Course>> => {
+  getAll: async (page = 1, status?: string, compact = false, search = ''): Promise<PaginatedResponse<Course>> => {
     try {
       let url = `/courses?page=${page}`;
+      if (search) url += '&q=' + encodeURIComponent(search);
+      if (compact) url += '&compact=1';
       if (status) url += `&statut=${status}`;
       const response = await apiClient.get<PaginatedResponse<Course>>(url);
       return pageOf(response.data);

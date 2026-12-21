@@ -1,3 +1,4 @@
+import { SectionHeading } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
@@ -44,10 +45,12 @@ export default function ChauffeurFormScreen({ route, navigation }: Props) {
     <ScopeFields agency={agency} branch={branch} onAgency={setAgency} onBranch={setBranch} />
     </View>
     <View style={[styles.card, { backgroundColor: theme.surface, padding: 20, borderRadius: 16 }]}>
+    <SectionHeading index={1} title="Identité et contact"/>
     <FormField label="Nom" required value={name} onChangeText={setName} />
     <FormField label="Prénom" value={first} onChangeText={setFirst} />
     <FormField label="Téléphone" required keyboardType="phone-pad" maxLength={20} value={phone} onChangeText={setPhone} />
     <FormField label="E-mail" required keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+    <SectionHeading index={2} title="Accès au compte"/>
     <FormField label="Mot de passe (6 caractères minimum)" required secureTextEntry value={password} onChangeText={setPassword} />
     <FormField label="Confirmation" required secureTextEntry value={confirm} onChangeText={setConfirm}
       error={confirm && confirm !== password ? 'Mots de passe différents' : undefined} />
@@ -99,13 +102,16 @@ function ProfileForm({ account, profile, done }: { account?: ChauffeurUser; prof
   return <ScrollView style={{ backgroundColor: theme.background }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <View style={[styles.card, { backgroundColor: theme.surface, padding: 20, borderRadius: 16 }]}>
     <Text style={[styles.heading, { color: theme.text }]}>{profile ? 'Modifier le profil' : 'Compléter le profil'}</Text>
+    <SectionHeading index={1} title="Coordonnées"/>
     {account && <FormField label="Nom du chauffeur" value={name} required maxLength={50} onChangeText={setName} />}
     <FormField label="Téléphone" required value={phone} keyboardType="phone-pad" maxLength={20} onChangeText={setPhone} />
     <FormField label="Adresse" value={address} maxLength={50} onChangeText={setAddress} />
+    <SectionHeading index={2} title="Permis de conduire"/>
     <FormField label="Numéro du permis" required value={permit} maxLength={20} onChangeText={v => setPermit(v.toUpperCase().trim())}
       error={permit && !validPermit ? '5 à 20 lettres ou chiffres' : undefined} />
     <DateField label="Fin de validité du permis" required value={date} onSelect={setDate} />
     {account && <>
+      <SectionHeading index={3} title="Rémunération"/>
       <FormField label="Salaire de base (CDF)" value={base} keyboardType="decimal-pad" onChangeText={v => setBase(v.replace(',', '.'))} />
       <FormField label={profile?.type_contrat === "adherent" ? "Commission (%)" : "Commission sur la part agence (%)"} value={commission} keyboardType="decimal-pad" onChangeText={v => setCommission(v.replace(',', '.'))}
         error={!validPay ? 'Vérifiez le salaire et la commission (0 à 100 %).' : undefined} />

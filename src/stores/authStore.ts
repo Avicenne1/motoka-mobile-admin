@@ -71,6 +71,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ ...empty, restoreError: null, isLoading: true });
     try {
       await clearAuthData();
+      await import('../api/background').then(m => m.stopBackground()).catch(() => {});
     } catch {
       set({ error: 'Impossible de supprimer la session enregistrée.' });
     } finally {

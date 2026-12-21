@@ -1,177 +1,78 @@
-// src/screens/notifications/NotificationScreen.tsx
-import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-} from 'react-native';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useThemeColors } from '../../stores/themeStore';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFocused } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { MainTabParamList, MoreStackParamList } from '../../navigation/AppNavigator';
 import { notificationsApi } from '../../api/notifications';
-import { Notification } from '../../types/models';
-//import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useThemeColors } from '../../stores/themeStore';
+import { useAuthStore } from '../../stores/authStore';
+import type { Notification } from '../../types/models';
+import { Action, styles } from '../users/shared';
 
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+export function useUnreadCount() {
+  const id = useAuthStore(s => s.user?.id);
+  return useQuery({
+    queryKey: ['notifications', 'count', id], queryFn: notificationsApi.count,
+    enabled: !!id, staleTime: 10000, refetchInterval: 20000,
+  }).data ?? 0;
+}
 
-const NotificationItem = ({ 
-  notification, 
-  onPress 
-}: { 
-  notification: Notification; 
-  onPress: () => void;
-}) => {
+export default function NotificationScreen({ navigation }: NativeStackScreenProps<MoreStackParamList, 'Notifications'>) {
   const theme = useThemeColors();
-  
-  const canalIcons : Record<string, IconName>= {
-    sms: 'message-text',
-    whatsapp: 'whatsapp',
-    email: 'email',
-    push: 'bell',
-  };
-
-  const statusColors = {
-    envoye: theme.success,
-    echoue: theme.error,
-    en_attente: theme.warning,
-  };
-
-  return (
-    <TouchableOpacity
-      style={[
-        styles.item, 
-        { 
-          backgroundColor: notification.isRead ? theme.surface : theme.surfaceVariant, 
-          borderColor: theme.border 
-        }
-      ]}
-      onPress={onPress}
-      activeOpacity={0.8}
-    >
-      <View style={styles.itemHeader}>
-        <View style={[styles.iconContainer, { backgroundColor: theme.primary + '20' }]}>
-          <MaterialCommunityIcons name={canalIcons[notification.canal_ENUM]} size={20} color={theme.primary} />
-        </View>
-        <View style={styles.itemContent}>
-          <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
-            {notification.titre}
-          </Text>
-          <Text style={[styles.itemSubtitle, { color: theme.textSecondary }]} numberOfLines={2}>
-            {notification.message}
-          </Text>
-        </View>
-        {!notification.isRead && (
-          <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} />
-        )}
-      </View>
-      <View style={styles.itemFooter}>
-        <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="account" size={12} /> {notification.destinataire || 'Système'}
-        </Text>
-        <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="clock-outline" size={12} /> {new Date(notification.created_at).toLocaleDateString('fr-FR')}
-        </Text>
-        <View style={[styles.statusBadge, { backgroundColor: statusColors[notification.statutNotification_ENUM] + '20' }]}>
-          <Text style={[styles.statusText, { color: statusColors[notification.statutNotification_ENUM] }]}>
-            {notification.statutNotification_ENUM}
-          </Text>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-};
-
-const NotificationScreen = () => {
-  const theme = useThemeColors();
-  const queryClient = useQueryClient();
-
-  const { data, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: notificationsApi.getAll,
+  const client = useQueryClient();
+  const id = useAuthStore(s => s.user?.id);
+  const [unread, setUnread] = useState(false);
+  const focused = useIsFocused();
+  const list = useInfiniteQuery({
+    queryKey: ['notifications', 'list', id, unread], initialPageParam: 1,
+    enabled: !!id && focused, refetchInterval: 20000,
+    queryFn: ({ pageParam }) => notificationsApi.getAll(pageParam, unread),
+    getNextPageParam: p => p.current_page < p.last_page ? p.current_page + 1 : undefined,
   });
-
-  const markAsReadMutation = useMutation({
-    mutationFn: notificationsApi.markAsRead,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    },
+  const rows = list.data?.pages.flatMap(p => p.data) ?? [];
+  const refresh = () => client.invalidateQueries({ queryKey: ['notifications'] });
+  const read = useMutation({
+    mutationFn: (row: Notification | number) => typeof row === 'number'
+      ? notificationsApi.markAll(row) : notificationsApi.markAsRead(row.IdNotification),
+    onError: e => Alert.alert('Lecture impossible', e.message),
+    onSettled: refresh,
   });
-
-  const notifications = data || [];
-
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="bell-off" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucune notification
-      </Text>
-    </View>
-  );
-
-  return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Notifications</Text>
-        <View style={[styles.countBadge, { backgroundColor: theme.primary + '20' }]}>
-          <Text style={[styles.countText, { color: theme.primary }]}>
-            {notifications.length}
-          </Text>
-        </View>
+  function open(row: Notification) {
+    if (!row.isRead) read.mutate(row);
+    if (row.type === 'support') navigation.navigate('SupportDetail', { id: row.resource_id });
+    if (row.type === 'salaire') navigation.navigate('MySalaries');
+    if (row.type === 'colis') navigation.push('Parcels', { status: 'recu' });
+    if (row.type === 'retrait') navigation.push('Parcels', { status: 'recupere', code: row.message });
+    if (row.type === 'course') {
+      navigation.getParent<BottomTabNavigationProp<MainTabParamList>>().navigate('Courses', {
+        screen: 'CourseDetail', params: { courseId: row.resource_id }, initial: false,
+      });
+    }
+  }
+  return <FlatList style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={styles.page}
+    data={rows} keyExtractor={row => String(row.IdNotification)}
+    refreshing={list.isRefetching} onRefresh={refresh}
+    onEndReached={() => { if (list.hasNextPage && !list.isFetching) void list.fetchNextPage(); }}
+    ListHeaderComponent={<View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {[false, true].map(value => <Pressable key={String(value)} accessibilityRole="tab"
+          accessibilityState={{ selected: unread === value }} onPress={() => setUnread(value)}
+          style={{ flex: 1, borderRadius: 12, padding: 14, backgroundColor: unread === value ? theme.primary : theme.surface }}>
+          <Text style={{ color: unread === value ? '#fff' : theme.text, textAlign: 'center' }}>{value ? 'Non lues' : 'Toutes'}</Text>
+        </Pressable>)}
       </View>
-
-      {isLoading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
-      ) : (
-        <FlatList
-          data={notifications}
-          keyExtractor={(item) => item.IdNotification.toString()}
-          renderItem={({ item }) => (
-            <NotificationItem 
-              notification={item} 
-              onPress={() => {
-                if (!item.isRead) {
-                  markAsReadMutation.mutate(item.IdNotification);
-                }
-              }} 
-            />
-          )}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
-          }
-          ListEmptyComponent={renderEmpty}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-        />
-      )}
-    </View>
-  );
-};
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  countBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
-  countText: { fontSize: 14, fontWeight: '600' },
-  list: { padding: 12 },
-  item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
-  itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  iconContainer: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  itemContent: { flex: 1 },
-  itemTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
-  itemSubtitle: { fontSize: 13 },
-  unreadDot: { width: 10, height: 10, borderRadius: 5, marginLeft: 8 },
-  itemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  itemMeta: { fontSize: 12 },
-  statusBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  statusText: { fontSize: 10, fontWeight: '500' },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  emptyText: { fontSize: 16, marginTop: 16 },
-  loader: { flex: 1, justifyContent: 'center' },
-});
-
-export default NotificationScreen;
+      {!!rows.length && <Action label="Tout marquer comme lu" disabled={read.isPending}
+        onPress={() => read.mutate(rows[0].IdNotification)} />}
+      {list.error && <Action label={list.error.message + ' · Réessayer'} onPress={refresh} />}
+    </View>}
+    ListEmptyComponent={list.isLoading ? <ActivityIndicator /> : list.error ? null :
+      <Text style={{ color: theme.textSecondary }}>{unread ? 'Tout est lu' : 'Aucune notification'}</Text>}
+    renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => open(item)}
+      style={[styles.card, { backgroundColor: theme.surface, gap: 6 }, !item.isRead && { borderLeftWidth: 4, borderLeftColor: theme.primary }]}>
+      <Text style={[styles.heading, { color: theme.text }]}>{item.titre}</Text>
+      <Text style={{ color: theme.text }}>{item.message}</Text>
+      <Text style={{ color: theme.textSecondary }}>{!item.isRead && 'Non lue · '}{new Date(item.created_at).toLocaleString('fr-FR')}</Text>
+    </Pressable>} />;
+}

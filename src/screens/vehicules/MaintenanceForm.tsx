@@ -1,3 +1,4 @@
+import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -58,7 +59,7 @@ function Entry({ vehicle, close }: { vehicle: Vehicule; close: () => void }) {
   }
   return <View style={{ gap: 10, marginBottom: 20 }}>
     <SelectField label="Type d’entretien" required options={types} value={type} onSelect={setType} />
-    <FormField label="Date (AAAA-MM-JJ)" required value={date} onChangeText={setDate}
+    <DateField label="Date de l’entretien" required max={today()} value={date} onSelect={setDate}
       error={!validDate ? 'Indiquez une date passée ou celle du jour.' : undefined} />
     <FormField label="Compteur (km)" required keyboardType="number-pad" value={km} onChangeText={setKm}
       error={!validKm ? 'Le compteur ne peut pas diminuer.' : undefined} />

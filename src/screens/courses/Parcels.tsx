@@ -1,5 +1,12 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { Pressable } from 'react-native';
+import ChoiceRow from '../../components/ChoiceRow';
+import { ListSkeleton, SearchBar } from '../../components/ListHeader';
+import { DocumentActions } from '../../components/DocumentActions';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { MoreStackParamList } from '../../navigation/AppNavigator';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, ScrollView, Text, View } from 'react-native';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { colisApi } from '../../api/colis';
 import { coursesApi } from '../../api/courses';
@@ -97,6 +104,39 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: () => voi
   </>;
 }
 
+function Tracking({item}:{item:Colis}) {
+  const t = useThemeColors();
+  const [expanded,toggle] = useState(false);
+  const state = item.statut_enum;
+  const step = state==='recupere'?4:state==='livre'?3:item.recu_le?2:state==='en_transit'?1:0;
+  const steps = [
+    {name:'Enregistré', date:null}, {name:'En transit',date:null},
+    {name:'Reçu à destination',date:item.recu_le}, {name:'Code validé',date:item.livre_le},
+    {name:'Retiré',date:item.recupere_le},
+  ];
+  return <View style={{backgroundColor:t.background,borderRadius:14,padding:12,gap:10}}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>toggle(!expanded)} style={{gap:10}}>
+      <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+        <Icon name={step===4?'check-circle':'package-variant'} size={22} color={step===4?t.success:t.primary}/>
+        <Text style={{flex:1,color:t.text,fontWeight:'700'}}>{step===2?'Reçu · À retirer':labels[state]}</Text>
+        <Text style={{color:t.textSecondary}}>Suivi</Text>
+        <Icon name={expanded?'chevron-up':'chevron-down'} size={20} color={t.textSecondary}/>
+      </View>
+      <View style={{flexDirection:'row',gap:5}}>
+        {steps.map((v,i)=><View key={v.name} style={{flex:1,height:5,borderRadius:4,
+          backgroundColor:i<=step?(step===4?t.success:t.primary):t.border}}/>)}
+      </View>
+    </Pressable>
+    {expanded && steps.map((v,i)=><View key={v.name} style={{flexDirection:'row',gap:8,alignItems:'center'}}>
+      <Icon name={i<=step?'check-circle':'circle-outline'} size={17} color={i<=step?t.success:t.textMuted}/>
+      <View style={{flex:1}}>
+        <Text style={{color:i<=step?t.text:t.textSecondary}}>{v.name}</Text>
+        {!!v.date && <Text style={{color:t.textSecondary}}>{new Date(v.date).toLocaleString('fr-FR')}</Text>}
+      </View>
+    </View>)}
+  </View>;
+}
+
 function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDetail; attach?: number }) {
   const theme = useThemeColors();
   const manage = useAuthStore(s => can(s.role, 'ParcelAdmin'));
@@ -125,16 +165,17 @@ function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDeta
   const person = item.passager ?? course?.passagers?.find(p => p.Idpassager === item.Idpassager);
   return <View style={[styles.card, { backgroundColor: theme.surface }]}>
     <Text selectable style={[styles.heading, { color }]}>{item.CodeColis}</Text>
-    <Text style={{ color: theme.primary }}>{state === 'en_transit' && item.recu_le ? 'Reçu · À retirer' : labels[state]} {trip && '· ' + trip.nomCourse}</Text>
-    <Text style={{ color }}>{item.nomExpediteur} · {item.TelephoneExpedit}</Text>
-    <Text style={{ color }}>→ {item.nomDestinateur} {item.telephone_destinataire}</Text>
+    <Tracking item={item}/>
+    {!!trip && <Text style={{color:theme.textSecondary}}>Course · {trip.nomCourse}</Text>}
+    <Text style={{color:theme.textSecondary}}>Expéditeur</Text>
+    <Text style={{color,fontWeight:'600'}}>{item.nomExpediteur} {item.TelephoneExpedit}</Text>
+    <Text style={{color:theme.textSecondary}}>Destinataire</Text>
+    <Text style={{color,fontWeight:'600'}}>{item.nomDestinateur} {item.telephone_destinataire}</Text>
     {!!person && <Text style={{ color }}>Accompagné par {person.nomPassager}</Text>}
     {!!item.Description && <Text style={{ color }}>{item.Description}</Text>}
-    <Text style={{ color }}>{item.Poids} kg · {item.prix ?? '—'} {item.devise} {item.tarif_kg != null && '(' + item.tarif_kg + ' / kg)'}</Text>
+    <Text style={{ color }}>{item.Poids ?? "—"} kg · {item.prix ?? '—'} {item.devise} {item.tarif_kg != null && '(' + item.tarif_kg + ' / kg)'}</Text>
     {!!trip?.origine && !!trip.destination && <Text style={{ color }}>{trip.origine.nom} → {trip.destination.nom}</Text>}
-    {!!item.recu_le && <Text style={{ color }}>Reçu le {new Date(item.recu_le).toLocaleString('fr-FR')}</Text>}
-    {!!item.livre_le && <Text style={{ color }}>Code validé le {new Date(item.livre_le).toLocaleString('fr-FR')}</Text>}
-    {!!item.recupere_le && <Text style={{ color }}>Récupéré le {new Date(item.recupere_le).toLocaleString('fr-FR')}</Text>}
+    <DocumentActions type="colis" id={id} />
     {attach ? <Action label="Affecter à la course" disabled={busy} onPress={() => confirm('attach', 'Affecter ce colis ?')} /> :
       course?.statut_enum !== 'annulee' && <>
         {pickup && state === 'en_transit' && trip?.statut_enum === 'termine' && <>
@@ -150,9 +191,9 @@ function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDeta
   </View>;
 }
 
-function useParcels(course?: number, status?: string) {
-  const [search, setSearch] = useState('');
-  const [q, setQuery] = useState('');
+function useParcels(course?: number, status?: string, initial = '') {
+  const [search, setSearch] = useState(initial);
+  const [q, setQuery] = useState(initial);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
@@ -163,11 +204,10 @@ function useParcels(course?: number, status?: string) {
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
   const theme = useThemeColors();
-  const input = <TextInput placeholder="Code, expéditeur ou destinataire" placeholderTextColor={theme.textMuted} maxLength={50}
-    style={{ color: theme.text, backgroundColor: theme.surface, padding: 12, borderRadius: 12 }} value={search} onChangeText={setSearch} />;
+  const input = <SearchBar value={search} change={setSearch} hint="Code, expéditeur ou destinataire" limit={50}/>;
   const rows = list.data?.pages.flatMap(page => page.data) ?? [];
   const notice = list.error ? <Text style={{ color: theme.error }} onPress={() => list.refetch()}>{list.error.message} · Réessayer</Text>
-    : list.isLoading ? <ActivityIndicator /> : !rows.length ? <Text style={{ color: theme.text }}>Aucun colis trouvé</Text> : null;
+    : list.isLoading ? <ListSkeleton/> : !rows.length ? <Text style={{ color: theme.text }}>{search || status ? 'Aucun colis pour ces critères. Essayez un autre statut ou effacez la recherche.' : 'Aucun colis enregistré.'}</Text> : null;
   return { list, input, rows, notice };
 }
 
@@ -209,28 +249,21 @@ export function CourseParcels({ course }: { course: CourseDetail }) {
   </View>;
 }
 
-export function ParcelList() {
+export function ParcelList({ route }: NativeStackScreenProps<MoreStackParamList, 'Parcels'>) {
   const local = useAuthStore(s => s.role === 'adminSuccursale');
-  const [status, setStatus] = useState(local ? 'recu' : '');
+  const [status, setStatus] = useState(route.params?.status ?? (local ? 'recu' : ''));
   const [create, setCreate] = useState(false);
   const theme = useThemeColors();
-  const { list, input, rows, notice } = useParcels(undefined, status);
+  const { list, input, rows, notice } = useParcels(undefined, status, route.params?.code);
   if (create) return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"><ParcelForm close={() => setCreate(false)} /></ScrollView>;
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
     <View style={{ padding: 16, gap: 8 }}>
       <Action label="Nouveau colis" onPress={() => setCreate(true)} />
       {input}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {[
-          ['recu', 'Reçus'], ['enregistre', 'À envoyer'], ['en_transit', 'En transit'],
-          ['recupere', 'Retirés'], ['', 'Tous'],
-        ].map(([value, title]) =>
-          <Pressable key={title} accessibilityRole="button" accessibilityState={{ selected: status === value }}
-            onPress={() => setStatus(value)} style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12,
-              backgroundColor: status === value ? theme.primary : theme.surface }}>
-            <Text style={{ fontWeight: '600', color: status === value ? '#fff' : theme.text }}>{title}</Text>
-          </Pressable>)}
-      </ScrollView>
+      <ChoiceRow label="Statut" selected={status} select={setStatus} options={[
+          ['', 'Tous'], ['recu', 'Reçus'], ['enregistre', 'À envoyer'], ['en_transit', 'En transit'],
+          ['livre', 'Code validé'], ['recupere', 'Retirés'],
+        ].map(([value,label])=>({value,label}))}/>
       {notice}
     </View>
     <FlatList data={rows} keyExtractor={item => String(item.Idcolis)} contentContainerStyle={styles.page}

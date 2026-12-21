@@ -19,6 +19,9 @@ test('Laravel pagination and records', () => {
   }
   assert.equal(pageOf({ data: [1, 2] }).total, 2);
   assert.equal(resource({ data: { id: 2 } }).id, 2);
+  assert.deepEqual(pageOf('\ufeff{"data":{"data":[1],"total":2}}').data,[1]);
+  assert.equal(pageOf('[1,2]').total,2);
+  assert.throws(() => pageOf('<html>'));
   assert.throws(() => pageOf({ success: false }));
 });
 
@@ -335,6 +338,9 @@ test('Billetterie, places et montants au centime près', async () => {
     capacite_sieges: 5, statut_enum: 'en_attente', passagers: [row, { ...row, annule_le: '2026-12-01' }] };
   assert.deepEqual(ticketSummary(trip), { seats: 3, remaining: 2, issuedSeats: 3, total: 42.3, allIssued: true });
   assert.match(ticketText(trip, row), /42.30 CDF/);
+  const planned = ticketText({ ...trip, arrivalTime: '2026-12-23T10:00:00Z' }, { ...row, sieges: [2,3,4] });
+  assert.match(planned, /Arrivée prévue/);
+  assert.match(planned, /Sièges · 2, 3, 4/);
   assert.ok(!ticketText(trip, row).includes(row.telephone));
   assert.equal(ticketText(trip, trip.passagers[1]), '');
   assert.equal(ticketText({ ...trip, statut_enum: 'annulee' }, row), '');
@@ -348,8 +354,9 @@ test('Billetterie, places et montants au centime près', async () => {
     await passagersApi.create({ nomPassager: 'Alice', Idcource: 8, tarif_unitaire: 14.1, nombre_sieges: 3, devise: 'CDF' });
     await passagersApi.update(6, { nombre_sieges: 2 });
     assert.equal((await passagersApi.issue(6)).billet, row.billet);
+    await passagersApi.board(8, row.billet);
     await passagersApi.delete(6);
-    assert.deepEqual(calls, [['post', '/passagers'], ['put', '/passagers/6'], ['post', '/passagers/6/billet'], ['delete', '/passagers/6']]);
+    assert.deepEqual(calls, [['post', '/passagers'], ['put', '/passagers/6'], ['post', '/passagers/6/billet'], ['post', '/courses/8/embarquement'], ['delete', '/passagers/6']]);
   } finally {
     apiClient.defaults.adapter = previous;
   }
@@ -475,4 +482,128 @@ test('branch management, driver actions and course forms', async () => {
       ['/courses/4/signaler', { etape: 'arrivee' }],
     ]);
   } finally { apiClient.defaults.adapter = old; }
+});
+
+test('Dashboard groups daily movements without losing cents or empty days', () => {
+  const { periods } = require('../src/api/dashboard');
+  for (const [size, width] of [[7, 1], [30, 3], [90, 10]]) {
+    const days = Array.from({ length: size }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
+      recettes: i < width ? 0.1 : 0, depenses: i === size - 1 ? 0.29 : 0,
+    }));
+    const groups = periods(days);
+    assert.equal(groups.length, size / width);
+    assert.equal(groups[0].income, width / 10);
+    assert.equal(groups[0].to, days[width - 1].date);
+    assert.equal(groups[1].income, 0);
+    assert.equal(groups.at(-1).to, days.at(-1).date);
+    assert.equal(groups.at(-1).costs, 0.29);
+  }
+});
+
+test('Map keeps route order and guidance omits visited stops', () => {
+  const { directions } = require('../src/screens/courses/directions');
+  const line = { adresse_depart: 'A', adresse_arrivee: 'B',
+    etapes: [{ adresse: 'Rue A & B', ville: 'Ville' }, { adresse: 'École', ville: 'Centre' }] };
+  const preview = new URL(directions(line)).searchParams;
+  assert.equal(preview.get('waypoints'), 'Rue A & B, Ville|École, Centre');
+  const guide = new URL(directions(line, { passages: [{}], AdresseArrive: 'B' }, true)).searchParams;
+  assert.equal(guide.get('waypoints'), 'École, Centre');
+  assert.equal(guide.has('origin'), false);
+  assert.equal(guide.get('destination'), 'B');
+});
+
+
+test('Fleet map is restricted to administrators', () => {
+  for (const role of ['superAdmin', 'adminAgence', 'adminSuccursale']) assert.ok(can(role, 'Fleet'));
+  for (const role of ['dispatcher', 'chauffeur']) assert.equal(can(role, 'Fleet'), false);
+});
+
+test('A group has independent tickets and a single fare total', () => {
+  const { individual, manifest, currentTicket, ticketText, ticketSummary } = require('../src/screens/courses/tickets');
+  const voyageurs = ['Alice','Sarah','Michel'].map((nom, i) => ({
+    nom, siege: i+1, billet: 'MTK-' + i, embarque_le: i === 0 ? '2026-12-21' : null,
+  }));
+  const row = { Idpassager: 1, billet: 'MTK-0', nombre_sieges: 3, tarif_unitaire: 500, devise: 'CDF', voyageurs };
+  const course = { statut_enum: 'en_attente', passagers: [row], capacite_sieges: 4 };
+  assert.equal(manifest(course).present, 1);
+  assert.equal(manifest(course).missing, 2);
+  assert.equal(ticketSummary(course).total, 1500);
+  assert.equal(currentTicket(course, individual(row, voyageurs[0])), undefined);
+  const text = ticketText(course, currentTicket(course, individual(row, voyageurs[1])));
+  assert.match(text, /Sarah/);
+  assert.match(text, /MTK-1/);
+  assert.match(text, /500.00 CDF/);
+  assert.doesNotMatch(text, /Michel|MTK-0/);
+  assert.equal(manifest({ ...course, statut_enum: 'annulee' }).missing, 0);
+});
+
+test('Ticket balances handle partial payments, decimals and receipt privacy', () => {
+  const { balance, cents, receiptText } = require('../src/screens/courses/payments');
+  const row = { Idcource: 4, Idpassager: 9, nombre_sieges: 2, tarif_unitaire: '500.20', tarif_paye: '600.35' };
+  assert.equal(cents('0,07'), 7);
+  assert.equal(cents('5.009'), 0);
+  assert.equal(cents('-4'), 0);
+  assert.deepEqual(balance(row), { paid: 60035, due: 40005 });
+  assert.deepEqual(balance(row, { paye_centimes: 10015 }), { paid: 10015, due: 40005 });
+  const text = receiptText({ id: 12, agent_id: 27, created_at: '2026-12-21', nature: 'paiement', mode: 'm_pesa',
+    centimes: 10015, repartition: [{ billet: 'MTK-SECRET', siege: 4, centimes: 10015, solde_centimes: 40005 }] }, row);
+  assert.match(text, /M-Pesa/);
+  assert.match(text, /Siège 4/);
+  assert.doesNotMatch(text, /MTK-SECRET/);
+});
+
+test('Only administrators can access daily cash reports', () => {
+  for (const role of ['superAdmin','adminAgence','adminSuccursale']) assert.ok(can(role, 'CashDay'));
+  for (const role of ['chauffeur','dispatcher']) assert.equal(can(role, 'CashDay'), false);
+});
+
+test('Report periods and authenticated document requests preserve filters and binary formats', async () => {
+  const { period, download } = require('../src/api/documents');
+  const today = '2026-12-21';
+  assert.deepEqual(period(today,'Jour'), { du: today, au: today });
+  assert.equal(period(today,'Mois').du, '2026-12-01');
+  assert.equal(period(today,'Année').du, '2026-01-01');
+  const previous = apiClient.defaults.adapter;
+  try {
+    apiClient.defaults.adapter = async config => {
+      assert.equal(config.responseType, 'arraybuffer');
+      assert.equal(config.url, '/documents/finances');
+      assert.equal(config.params.Idsuccursale, 2);
+      return { data: Buffer.from(config.params.format === 'xlsx' ? 'PKtest' : '%PDF-test') };
+    };
+    for (const format of ['xlsx', 'pdf']) assert.ok((await download('finances',undefined,{Idsuccursale:2},format)).length);
+    apiClient.defaults.adapter = async () => ({data:Buffer.from('\n%PDF-test')});
+    assert.equal(Buffer.from(await download('billet',42,{},'pdf')).toString(), '%PDF-test');
+    apiClient.defaults.adapter = async () => ({data:Buffer.from('<html>')});
+    await assert.rejects(download('billet',42,{voyageur:3},'pdf'), /invalide/);
+  } finally { apiClient.defaults.adapter = previous; }
+});
+
+test('French calendar starts on Monday, handles leap years and keeps local time', () => {
+  const { grid, iso, pretty } = require('../src/components/forms/calendar');
+  assert.equal(grid(2026, 5)[0], 1);
+  assert.equal(grid(2026, 2)[6], 1);
+  assert.equal(grid(2024, 1).filter(Boolean).length, 29);
+  assert.equal(iso(2025, 1, 31), '2025-02-28');
+  assert.equal(pretty('2026-12-21 07:03'), '21 décembre 2026 · 07:03');
+  assert.equal(pretty('2026-12'), 'Décembre 2026');
+  assert.equal(pretty('2026'), '2026');
+});
+
+test('Driver dashboard prioritizes live trips, confirmations and timed departures', () => {
+  const {driverSchedule, driverStep} = require('../src/screens/courses/driverTrip');
+  const waiting = {Idcource:1,statut_enum:'en_attente'};
+  const trips = [waiting,{...waiting,Idcource:2,departureTime:'2026-12-22T08:30:00Z'},
+    {...waiting,Idcource:3,depart_signale_le:'2026-12-21T07:00:00Z'},
+    {...waiting,Idcource:4,statut_enum:'en_cours',arrivee_signale_le:'2026-12-21T08:00:00Z'},
+    {...waiting,Idcource:5,statut_enum:'termine'},{...waiting,Idcource:6,statut_enum:'annulee'},
+    {...waiting,Idcource:7,departureTime:'2026-12-22T07:30:00Z'}];
+  assert.deepEqual(driverSchedule(trips).map(t=>t.Idcource),[4,3,7,2,1]);
+  assert.equal(driverStep(waiting).step,'depart');
+  assert.equal(driverStep(trips[2]).sent,trips[2].depart_signale_le);
+  assert.equal(driverStep(trips[3]).step,'arrivee');
+  assert.equal(driverStep(trips[3]).sent,trips[3].arrivee_signale_le);
+  assert.equal(driverStep(trips[4]),null);
+  assert.deepEqual(driverSchedule([]),[]);
 });

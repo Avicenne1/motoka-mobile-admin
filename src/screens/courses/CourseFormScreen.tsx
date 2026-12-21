@@ -1,3 +1,5 @@
+import { useSectionGuide } from '../../components/forms/SectionGuide';
+import DateField from '../../components/forms/DateField';
 import { Action, ScopeFields } from '../users/shared';
 import { useAuthStore } from '../../stores/authStore';
 import React, { useState } from 'react';
@@ -56,6 +58,7 @@ interface FormErrors {
 
 const CourseFormScreen = () => {
   const theme = useThemeColors();
+  const guide = useSectionGuide(["Informations générales","Itinéraire","Assignation","Tarification"]);
   const navigation = useNavigation<CourseFormNavProp>();
   const route = useRoute<CourseFormRouteProp>();
   const queryClient = useQueryClient();
@@ -80,6 +83,7 @@ const CourseFormScreen = () => {
     passengers: editingCourse?.passengers ? String(editingCourse.passengers) : '',
     statut_enum: editingCourse?.statut_enum ?? ('en_attente' as StatutCourseEnum), 
     departureTime: localTime(editingCourse?.departureTime),
+    arrivalTime: localTime(editingCourse?.arrivalTime),
     LatitudeDepart: String(editingCourse?.LatitudeDepart ?? ''),
     LongitudeDepart: String(editingCourse?.LongitudeDepart ?? ''),
     LatitudeArrivee: String(editingCourse?.LatitudeArrivee ?? ''),
@@ -199,9 +203,16 @@ const CourseFormScreen = () => {
     }
     if (formData.Idclient === 'new' && (!formData.nomClient.trim() || !formData.telephoneClient.trim())) newErrors.Idclient = 'Nom et téléphone requis';
     if (isEditing && formData.Idclient === 'new') newErrors.Idclient = 'Enregistrez le nouveau client avant de modifier la course';
+    if (formData.arrivalTime) {
+      const arrivalDate = new Date(formData.arrivalTime.replace(' ', 'T'));
+      if (isNaN(arrivalDate.getTime()) || localTime(arrivalDate.toISOString()) !== formData.arrivalTime)
+        newErrors.arrivalTime = 'Choisissez une date et une heure valides.';
+      else if (!formData.departureTime || arrivalDate <= new Date(formData.departureTime.replace(' ', 'T')))
+        newErrors.arrivalTime = 'L’arrivée doit être postérieure au départ prévu.';
+    }
     if (formData.departureTime) {
       const d = new Date(formData.departureTime.replace(' ', 'T'));
-      if (isNaN(d.getTime()) || localTime(d.toISOString()) !== formData.departureTime) newErrors.departureTime = 'Format attendu AAAA-MM-JJ HH:mm';
+      if (isNaN(d.getTime()) || localTime(d.toISOString()) !== formData.departureTime) newErrors.departureTime = 'Choisissez une date et une heure valides.';
     }
     if (formData.passengers && !/^\d+$/.test(formData.passengers)) newErrors.passengers = 'Nombre entier requis';
     if (formData.poids_total && !/^\d+([.,]\d{1,2})?$/.test(formData.poids_total)) newErrors.poids_total = 'Poids invalide';
@@ -260,6 +271,7 @@ const CourseFormScreen = () => {
       passengers: Number(formData.passengers), load: formData.load.trim() || null,
       poids_total: formData.poids_total ? decimal(formData.poids_total) : null,
       departureTime: formData.departureTime ? new Date(formData.departureTime.replace(' ', 'T')).toISOString() : null,
+      arrivalTime: formData.arrivalTime ? new Date(formData.arrivalTime.replace(' ', 'T')).toISOString() : null,
     };
     if (isEditing) updateMutation.mutate(baseData);
     else createMutation.mutate(baseData);
@@ -273,7 +285,7 @@ const CourseFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView keyboardShouldPersistTaps="handled" style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -283,6 +295,7 @@ const CourseFormScreen = () => {
           </Text>
           <View style={{ width: 40 }} />
         </View>
+        {guide.bar}
 
         {errorMessage && (
           <View style={[styles.errorBanner, { backgroundColor: theme.error + '20' }]}>
@@ -292,8 +305,8 @@ const CourseFormScreen = () => {
         )}
 
         {/* Section 1: Informations générales */}
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Informations générales</Text>
+        <View onLayout={guide.mark(0)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(0)}
 
           <FormField
             label="Nom de la course"
@@ -356,13 +369,11 @@ const CourseFormScreen = () => {
             placeholder="2"
             keyboardType="numeric"
           />
-          <FormField
-            label="Départ local (AAAA-MM-JJ HH:mm)" error={errors.departureTime}
-            icon="clock-outline"
-            value={formData.departureTime}
-            onChangeText={(text) => setFormData({ ...formData, departureTime: text })}
-            placeholder="2026-06-20 14:00"
-          />
+          <DateField label="Départ prévu · heure locale" mode="datetime" value={formData.departureTime}
+            error={errors.departureTime} onSelect={departureTime => setFormData(prev => ({ ...prev, departureTime }))} />
+          <DateField label="Arrivée estimée · heure locale" mode="datetime" value={formData.arrivalTime}
+            min={formData.departureTime.slice(0,10)} initial={formData.departureTime}
+            error={errors.arrivalTime} onSelect={arrivalTime => setFormData(prev => ({ ...prev, arrivalTime }))} />
           <FormField label="Poids total (kg)" error={errors.poids_total} keyboardType="decimal-pad" value={formData.poids_total} onChangeText={poids_total => setFormData({ ...formData, poids_total })} />
           <FormField
             label="Chargement et colis" maxLength={255}
@@ -374,8 +385,8 @@ const CourseFormScreen = () => {
         </View>
 
         {/* Section 2: Itinéraire */}
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Itinéraire</Text>
+        <View onLayout={guide.mark(1)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(1)}
 
           <FormField
             label="Adresse de départ"
@@ -408,8 +419,8 @@ const CourseFormScreen = () => {
         </View>
 
         {/* Section 3: Assignation */}
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Assignation</Text>
+        <View onLayout={guide.mark(2)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(2)}
 
           {vehiculesLoading ? (
             <ActivityIndicator color={theme.primary} />
@@ -438,8 +449,8 @@ const CourseFormScreen = () => {
         </View>
 
         {/* Section 4: Tarification */}
-        <View style={[styles.formCard, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Tarification</Text>
+        <View onLayout={guide.mark(3)} style={[styles.formCard, { backgroundColor: theme.surface }]}>
+          {guide.heading(3)}
 
           {perPerson != null && formData.type_course !== 'colis' && <>
             <Text style={{ color: theme.text }}>Tarif par passager · {perPerson} CDF</Text>

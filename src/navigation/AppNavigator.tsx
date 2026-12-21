@@ -1,3 +1,7 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import CashDayScreen from '../screens/dashboard/CashDayScreen';
+import Fleet from '../screens/courses/Fleet';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import { SupportList, SupportDetail, NewTicket } from '../screens/support/Support';
 import { MySalariesScreen } from '../screens/chauffeurs/Payroll';
 import { FinanceScreen, FinanceForm } from '../screens/dashboard/FinanceScreen';
@@ -30,7 +34,7 @@ import VehiculeFormScreen from '../screens/vehicules/VehiculeFormScreen';
 import CourseListScreen from '../screens/courses/CourseListScreen';
 import ChauffeurListScreen from '../screens/chauffeurs/ChauffeurListScreen';
 import ChauffeurFormScreen, { MyDriverScreen } from '../screens/chauffeurs/ChauffeurFormScreen';
-import NotificationScreen from '../screens/notifications/NotificationScreen';
+import NotificationScreen, { useUnreadCount } from '../screens/notifications/NotificationScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import CourseDetailScreen from '../screens/courses/CourseDetailScreen';
 import ChauffeurDetailScreen from '../screens/chauffeurs/ChauffeurDetailScreen';
@@ -58,10 +62,10 @@ export type AuthStackParamList = {
 
 export type MainTabParamList = {
   Dashboard: undefined;
-  Agences: undefined;
-  Vehicules: undefined;
-  Courses: undefined;
-  More: undefined;
+  Agences: NavigatorScreenParams<AgenceStackParamList> | undefined;
+  Vehicules: NavigatorScreenParams<VehiculeStackParamList> | undefined;
+  Courses: NavigatorScreenParams<CourseStackParamList> | undefined;
+  More: NavigatorScreenParams<MoreStackParamList> | undefined;
 };
 
 export type MoreStackParamList = {
@@ -70,20 +74,22 @@ export type MoreStackParamList = {
   UserDetail: { id: number };
   UserForm: { account?: Account } | undefined;
   Abonnements: undefined;
+  CashDay: undefined;
   Finance: undefined;
-  FinanceForm: { expense: boolean; agency?: number; branch?: number; devise?: string };
+  FinanceForm: { expense: boolean; courseId?: number; agency?: number; branch?: number; devise?: string };
   Support: undefined;
   NewTicket: { niveau: 'interne' | 'motoka'; source?: number };
   SupportDetail: { id: number };
-  Parcels: undefined;
+  Parcels: { status: 'recupere' | 'recu'; code?: string } | undefined;
+  Fleet: undefined;
   Itineraries: undefined;
   ItineraryForm: { id: number } | undefined;
   MySalaries: undefined;
   DriverProfile: undefined;
-  Chauffeurs: undefined;
+  Chauffeurs: NavigatorScreenParams<ChauffeurStackParamList> | undefined;
   Notifications: undefined;
   Profile: undefined;
-  Succursales: undefined;
+  Succursales: NavigatorScreenParams<SuccursaleStackParamList> | undefined;
   SuccursaleDetail: { succursaleId: number };
   SuccursaleForm: { succursale?: Succursale } | undefined;
 };
@@ -130,7 +136,6 @@ const SuccursaleStack = createNativeStackNavigator<{
   SuccursaleForm: { succursale?: Succursale } | undefined;
 }>();
 const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined; ChangePassword: undefined }>();
-const NotificationStack = createNativeStackNavigator<{ NotificationsNavigator: undefined }>();
 
 
 // Stack pour l'authentification
@@ -151,17 +156,20 @@ const MoreNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ headerShown: false }} />
+      <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
+      {can(role, 'CashDay') && <MoreStackNav.Screen name="CashDay" component={CashDayScreen} options={{ title: 'Caisse journalière' }} />}
       {can(role, 'Finance') && <MoreStackNav.Screen name="Finance" component={FinanceScreen} options={{ title: 'Finances' }} />}
       {(can(role, 'FinanceForm') || can(role, 'DriverExpense')) && <MoreStackNav.Screen name="FinanceForm" component={FinanceForm}
         options={({ route }) => ({ title: route.params.expense ? 'Nouvelle dépense' : 'Nouvelle recette' })} />}
+      <MoreStackNav.Screen name="Notifications" component={NotificationScreen} options={{ title: 'Notifications' }} />
       {can(role, 'Support') && <MoreStackNav.Group>
         <MoreStackNav.Screen name="Support" component={SupportList} options={{ title: 'Support et réclamations' }} />
         {role !== 'superAdmin' && <MoreStackNav.Screen name="NewTicket" component={NewTicket} options={{ title: 'Nouveau ticket' }} />}
         <MoreStackNav.Screen name="SupportDetail" component={SupportDetail} options={{ title: 'Suivi du ticket' }} />
       </MoreStackNav.Group>}
       {can(role, 'Parcels') && <MoreStackNav.Screen name="Parcels" component={ParcelList} options={{ title: 'Colis' }} />}
+      {can(role, 'Fleet') && <MoreStackNav.Screen name="Fleet" component={Fleet} options={{ title: 'Flotte en circulation' }} />}
       {can(role, 'Itineraries') && <MoreStackNav.Screen name="Itineraries" component={ItineraryList} options={{ title: 'Itinéraires' }} />}
       {can(role, 'ItineraryForm') && <MoreStackNav.Screen name="ItineraryForm" component={ItineraryForm}
         options={({ route }) => ({ title: route.params?.id ? 'Modifier la ligne' : 'Nouvelle ligne' })} />}
@@ -191,9 +199,9 @@ const AgenceNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <AgenceStack.Screen name="AgenceList" component={AgenceListScreen} options={{ headerShown: false }} />
-      <AgenceStack.Screen name="AgenceDetail" component={AgenceDetailScreen} options={{title: 'Agence détail',headerShown: true }} />
-      <AgenceStack.Screen name="AgenceForm" component={AgenceFormScreen} options = {{headerShown: false}} />
+      <AgenceStack.Screen name="AgenceList" component={AgenceListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
+      <AgenceStack.Screen name="AgenceDetail" component={AgenceDetailScreen} options={{title: 'Détail de l’agence',headerShown: true }} />
+      <AgenceStack.Screen name="AgenceForm" component={AgenceFormScreen} options = {{header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} />}} />
       <AgenceStack.Screen name="Abonnements" component={AbonnementsScreen} options={{ title: 'Abonnement', headerShown: true }} />
     </AgenceStack.Navigator>
   );
@@ -211,9 +219,9 @@ const VehiculeNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <VehiculeStack.Screen name="VehiculeList" component={VehiculeListScreen} options={{ headerShown: false }} />
-      <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ headerShown: true, title:'Véhicule détail' }} />
-      {can(role, 'VehiculeForm') && <VehiculeStack.Screen name="VehiculeForm" component={VehiculeFormScreen} options={{ headerShown: false }} />}
+      <VehiculeStack.Screen name="VehiculeList" component={VehiculeListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
+      <VehiculeStack.Screen name="VehiculeDetail" component={VehiculeDetailScreen} options={{ headerShown: true, title:'Détail du véhicule' }} />
+      {can(role, 'VehiculeForm') && <VehiculeStack.Screen name="VehiculeForm" component={VehiculeFormScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />}
     </VehiculeStack.Navigator>
   );
 };
@@ -228,10 +236,10 @@ const CourseNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ headerShown: false }} />
+      <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       {role !== 'chauffeur' && <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />}
       <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: true, title: "Détail de la course" }} />
-      {can(role, 'CourseForm') && <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', headerShown:false }} />}
+      {can(role, 'CourseForm') && <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />}
     </CourseStack.Navigator>
   );
 };
@@ -246,7 +254,7 @@ const ChauffeurNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <ChauffeurStack.Screen name="ChauffeurList" component={ChauffeurListScreen} options={{ headerShown: false }} />
+      <ChauffeurStack.Screen name="ChauffeurList" component={ChauffeurListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       <ChauffeurStack.Screen name="ChauffeurDetail" component={ChauffeurDetailScreen} options={{ title: "Fiche chauffeur", headerShown: true }} />
       <ChauffeurStack.Screen name="ChauffeurForm" component={ChauffeurFormScreen} options={({ route }) => ({ title: route.params?.chauffeur ? 'Dossier chauffeur' : 'Nouveau chauffeur', headerShown: true })} />
     </ChauffeurStack.Navigator>
@@ -264,9 +272,9 @@ const SuccursaleNavigator = () => {
         headerTitleStyle: { fontWeight: '600' },
       }}
     >
-      <SuccursaleStack.Screen name="SuccursaleList" component={SuccursaleListScreen} options={{ title: "Succursales" }} />
+      <SuccursaleStack.Screen name="SuccursaleList" component={SuccursaleListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       <SuccursaleStack.Screen name="SuccursaleDetail" component={SuccursaleDetailScreen} options={{ title: "Succursale" }} />
-      {can(role, 'SuccursaleForm') && <SuccursaleStack.Screen name="SuccursaleForm" component={SuccursaleFormScreen} options={{ headerShown: false }} />}
+      {can(role, 'SuccursaleForm') && <SuccursaleStack.Screen name="SuccursaleForm" component={SuccursaleFormScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />}
     </SuccursaleStack.Navigator>
   );
 };
@@ -291,24 +299,6 @@ const ProfileNavigator = () => {
   );
 };
 
-const NotificationNavigator = () => {
-  const theme = useThemeColors();
-  return (
-    <NotificationStack.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: theme.surface },
-        headerTintColor: theme.text,
-        headerTitleStyle: { fontWeight: '600' },
-      }}
-    >
-      <NotificationStack.Screen
-        name="NotificationsNavigator"
-        component={NotificationScreen}
-        options={{ title: 'Notifications' }}
-      />
-    </NotificationStack.Navigator>
-  );
-};
 
 
 // ✅ Mapping route → icône
@@ -321,6 +311,7 @@ const tabIcons: Record<keyof MainTabParamList, IconName> = {
 };
 
 const MainNavigator = () => {
+  const unread = useUnreadCount();
   const theme = useThemeColors();
   const role = useAuthStore(state => state.role);
   const DashboardComponent = (role === 'adminAgence' || role === 'adminSuccursale') ? AdminAgenceDashboardScreen : role === 'superAdmin' ? DashboardScreen : OperationsScreen;
@@ -343,11 +334,16 @@ const MainNavigator = () => {
   return (
     <MainTab.Navigator
       screenOptions={({ route }) => ({
+        headerShown: route.name === 'Dashboard',
+        tabBarHideOnKeyboard: true,
+        tabBarLabel: route.name === 'Dashboard' ? 'Accueil' : undefined,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         tabBarIcon: ({ color, size }) => (
           <MaterialCommunityIcons name={tabIcons[route.name]} size={size} color={color} />
         ),
+        tabBarBadge: route.name === 'More' && unread ? (unread > 99 ? '99+' : unread) : undefined,
         tabBarActiveTintColor: theme.primary,
-        tabBarInactiveTintColor: theme.textMuted,
+        tabBarInactiveTintColor: theme.textSecondary,
         tabBarStyle: {
           backgroundColor: theme.surface,
           borderTopColor: theme.border,

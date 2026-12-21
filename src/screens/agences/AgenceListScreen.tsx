@@ -1,3 +1,5 @@
+import ChoiceRow from '../../components/ChoiceRow';
+import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 
 // src/screens/agences/AgenceListScreen.tsx
 import React, { useEffect, useState } from 'react';
@@ -9,8 +11,8 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  TextInput,
-  ScrollView,
+
+
 } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
@@ -127,73 +129,17 @@ const AgenceListScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>Agences ({data?.pages[0]?.total ?? '…'})</Text>
-        <TouchableOpacity 
-          style={[styles.addButton, { backgroundColor: theme.primary }]} 
-          onPress={() => navigation.navigate('AgenceForm')}
-        >
-          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>
-      </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <TextInput
-        accessibilityLabel="Rechercher une agence"
-        placeholder="Nom, e-mail ou téléphone"
-        placeholderTextColor={theme.textMuted}
-        value={search} onChangeText={setSearch} maxLength={100}
-        style={{ flex: 1, color: theme.text, backgroundColor: theme.surface, padding: 12, margin: 12, borderRadius: 12 }}
-      />
-      {!!search && <TouchableOpacity accessibilityLabel="Effacer la recherche"
-        onPress={() => { setSearch(''); setTerm(''); }} style={{ padding: 12 }}>
-        <MaterialCommunityIcons name="close-circle" size={22} color={theme.textMuted} />
-      </TouchableOpacity>}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-        {['', 'starter', 'business', 'enterprise'].map(value => (
-          <TouchableOpacity key={value} onPress={() => setPlan(value || undefined)} style={{ paddingVertical: 8 }}>
-            <Text style={{ color: (plan ?? '') === value ? theme.primary : theme.textSecondary, fontWeight: '600' }}>
-              {value ? value[0].toUpperCase() + value.slice(1) : 'Tous les plans'}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      {error && <TouchableOpacity onPress={() => hasNextPage ? fetchNextPage() : refetch()}>
-        <Text style={{ color: theme.error, padding: 12 }}>{error.message} · Réessayer</Text>
-      </TouchableOpacity>}
-      <ScrollView
-        horizontal 
-        showsHorizontalScrollIndicator={false} 
-        style={[styles.filterContainer, {minHeight: 60}]}
-        contentContainerStyle={styles.filterContent}
+      <ListHeader title="Agences" action="Nouvelle"
+        add={() => navigation.navigate('AgenceForm')}
+        total={data?.pages[0]?.total} query={search} change={setSearch} hint="Nom, e-mail ou téléphone"
       >
-        {filterButtons.map((btn) => (
-          <TouchableOpacity
-            key={btn.label}
-            style={[
-              styles.filterButton,
-              { 
-                backgroundColor: filterStatus === btn.value ? theme.primary : theme.surfaceVariant,
-                borderColor: theme.border,
-              },
-            ]}
-            onPress={() => {
-              setFilterStatus(btn.value);
-            }}
-          >
-            <Text style={[
-              styles.filterText,
-              { color: filterStatus === btn.value ? '#fff' : theme.textSecondary },
-            ]}>
-              {btn.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-        
+        <ChoiceRow label="Statut" options={filterButtons} selected={filterStatus} select={setFilterStatus}/>
+        <ChoiceRow label="Formule" selected={plan ?? ''} select={v=>setPlan(v || undefined)}
+          options={['','starter','business','enterprise'].map(value=>({value,label:value ? value[0].toUpperCase()+value.slice(1) : 'Tous les plans'}))}/>
+      </ListHeader>
+      {error && <Text style={{color:theme.error,padding:12}} onPress={() => hasNextPage ? fetchNextPage() : refetch()}>{error.message} · Réessayer</Text>}
       {isLoading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
+        <ListSkeleton/>
       ) : (
         
         <FlatList<Agence>
@@ -223,33 +169,21 @@ const AgenceListScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  addButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  filterContainer: { maxHeight: 50 },
-  filterContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-  filterButton: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, marginRight: 8 },
-  filterText: { fontSize: 12, fontWeight: '500' },
   list: { padding: 12 },
-  item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
+  item: { padding: 16, borderRadius: 18, borderWidth: 1 },
   itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   iconContainer: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   itemContent: { flex: 1 },
   itemTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
   itemSubtitle: { fontSize: 13 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { fontSize: 11, fontWeight: '500', textTransform: 'capitalize' },
-  itemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  itemMeta: { fontSize: 12 },
+  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 16 },
+  badgeText: { fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
+  itemFooter: { gap: 8, flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  itemMeta: { fontSize: 13, flexShrink: 1 },
   planBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  planText: { fontSize: 10, fontWeight: '500' },
+  planText: { fontSize: 12, fontWeight: '500' },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
-  loader: { flex: 1, justifyContent: 'center' },
-  label: { fontSize: 14, marginBottom: 6, marginTop: 12 },
-  input: { height: 48, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
-  submitButton: { height: 50, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
 
 export default AgenceListScreen;

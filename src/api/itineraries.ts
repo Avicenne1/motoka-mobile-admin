@@ -4,6 +4,7 @@ import { apiClient } from './client';
 import { Itineraire, PaginatedResponse } from '../types/models';
 
 export interface CreateItineraireRequest {
+  etapes?: number[];
   nom: string;
   adresse_depart: string;
   latitude_depart: number | null;

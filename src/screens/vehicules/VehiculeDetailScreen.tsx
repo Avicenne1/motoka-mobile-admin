@@ -1,3 +1,4 @@
+import ChoiceRow from '../../components/ChoiceRow';
 import MaintenanceForm from './MaintenanceForm';
 import { Alert } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -170,7 +171,7 @@ const VehiculeDetailScreen = () => {
             <StatusBadge status={vehicule.statut} />
           </View>
 
-          <View style={styles.quickStats}>
+          <View style={[styles.quickStats,{borderTopColor:theme.border,gap:6}]}>
             <QuickStat
               icon="gauge"
               label="Km"
@@ -181,7 +182,7 @@ const VehiculeDetailScreen = () => {
               icon="account-group"
               label="Places"
               value={String(
-                vehicule.capacite?.passagers ?? '0'
+                vehicule.capacite?.passagers ?? '—'
               )}
             />
 
@@ -255,18 +256,9 @@ const VehiculeDetailScreen = () => {
           </View>
         </View>)}
         {/* Tabs */}
-        <View style={[styles.tabBar, { backgroundColor: theme.surface }]}>
-          {(['info', 'maintenance', 'alertes'] as const).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, activeTab === tab && { borderBottomWidth: 2, borderBottomColor: theme.primary }]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabText, { color: activeTab === tab ? theme.primary : theme.textSecondary }]}>
-                {tab === 'info' ? 'Infos' : tab === 'maintenance' ? 'Entretiens' : 'Alertes'}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={{marginBottom:16,marginHorizontal:0}}>
+          <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
+            options={(['info', 'maintenance', 'alertes'] as const).map(tab=>({value:tab,label:tab === 'info' ? 'Infos' : tab === 'maintenance' ? 'Entretiens' : 'Alertes'}))}/>
         </View>
 
         {/* Tab Content */}
@@ -494,8 +486,8 @@ const VehiculeDetailScreen = () => {
 const QuickStat = ({ icon, label, value }: { icon: IconName; label: string; value: string }) => {
   const theme = useThemeColors();
   return (
-    <View style={styles.quickStat}>
-      <MaterialCommunityIcons name={icon} size={16} color={theme.textMuted} />
+    <View style={[styles.quickStat,{backgroundColor:theme.background,borderRadius:12,paddingVertical:10,flex:1}]}>
+      <MaterialCommunityIcons name={icon} size={16} color={theme.primary} />
       <Text style={[styles.quickStatValue, { color: theme.text }]}>{value}</Text>
       <Text style={[styles.quickStatLabel, { color: theme.textSecondary }]}>{label}</Text>
     </View>
@@ -518,7 +510,7 @@ const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value:
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { padding: 16 },
-  headerCard: { padding: 20, borderRadius: 16, marginBottom: 16, elevation: 2 },
+  headerCard: { padding: 16, borderRadius: 22, marginBottom: 16, elevation: 2 },
   headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   typeIcon: { width: 56, height: 56, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   headerInfo: { flex: 1 },
@@ -535,8 +527,8 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: 'row', marginBottom: 16, borderRadius: 12, overflow: 'hidden' },
   tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
   tabText: { fontSize: 14, fontWeight: '500' },
-  section: { padding: 16, borderRadius: 16, marginBottom: 16, elevation: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
+  section: { padding: 16, borderRadius: 18, marginBottom: 16, elevation: 1 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
   infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1 },
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, marginBottom: 2 },

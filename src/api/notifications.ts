@@ -1,23 +1,19 @@
-// src/api/notifications.ts
-import { apiClient, handleApiError } from './client';
-import { Notification } from '../types/models';
-import { AxiosError } from 'axios';
+import { apiClient } from './client';
+import type { Notification, PaginatedResponse } from '../types/models';
 
 export const notificationsApi = {
-  getAll: async (): Promise<Notification[]> => {
-    try {
-      const response = await apiClient.get<{ data: Notification[] }>('/notifications');
-      return response.data.data;
-    } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
-    }
+  async getAll(page = 1, unread = false) {
+    return (await apiClient.get<PaginatedResponse<Notification>>('/notifications', {
+      params: { page, non_lues: unread ? 1 : 0 },
+    })).data;
   },
-
-  markAsRead: async (id: number): Promise<void> => {
-    try {
-      await apiClient.post(`/notifications/marquer-lue/${id}`);
-    } catch (error) {
-      throw new Error(handleApiError(error as AxiosError));
-    }
+  async count() {
+    return (await apiClient.get<{ non_lues: number }>('/notifications/compteur')).data.non_lues;
+  },
+  async markAsRead(id: number) {
+    await apiClient.post('/notifications/marquer-lue/' + id);
+  },
+  async markAll(jusqua: number) {
+    await apiClient.post('/notifications/tout-lire', { jusqua });
   },
 };

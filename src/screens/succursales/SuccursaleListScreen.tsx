@@ -1,3 +1,4 @@
+import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 // src/screens/succursales/SuccursaleListScreen.tsx
 import React, { useEffect, useState } from 'react';
 import {
@@ -8,7 +9,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  TextInput,
+
 } from 'react-native';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
@@ -100,31 +101,21 @@ const SuccursaleListScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>{data?.pages[0].total ?? '…'} succursale(s)</Text>
-        {can(role, 'SuccursaleForm') && <TouchableOpacity accessibilityLabel="Ajouter une succursale"
-          style={[styles.addButton, { backgroundColor: theme.primary }]}
-          onPress={() => navigation.navigate('SuccursaleForm')}
-        >
-          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-        </TouchableOpacity>}
-      </View>
-      <View style={{ padding: 12, backgroundColor: theme.surface }}>
-        {role === 'superAdmin' && <SelectField label="Agence" value={agency}
+      <ListHeader back={()=>navigation.goBack()} title="Succursales" action="Nouvelle"
+        add={can(role, 'SuccursaleForm') ? () => navigation.navigate('SuccursaleForm') : undefined}
+        total={data?.pages[0]?.total} query={search} change={setSearch} hint="Nom, ville ou téléphone"
+
+      >{role === 'superAdmin' && <SelectField label="Agence" value={agency}
           options={[{ value: '', label: 'Toutes les agences' }, ...(agencies.data ?? []).map(a => ({
             value: String(a.Idagence), label: a.nom,
           }))]} onSelect={setAgency} error={agencies.error?.message} />}
-        <TextInput accessibilityLabel="Rechercher une succursale" placeholder="Nom, ville ou téléphone"
-          placeholderTextColor={theme.textMuted} value={search} onChangeText={setSearch} maxLength={100}
-          style={{ backgroundColor: theme.background, color: theme.text, padding: 12, borderRadius: 10 }} />
-        {error && <TouchableOpacity onPress={() => refetch()}>
-          <Text style={{ color: theme.error }}>{error.message} · Réessayer</Text>
-        </TouchableOpacity>}
-      </View>
+        </ListHeader>
+      {error && <Text style={{color:theme.error,padding:12}} onPress={() => refetch()}>{error.message} · Réessayer</Text>}
       {isLoading ? (
-        <ActivityIndicator size="large" color={theme.primary} style={styles.loader} />
+        <ListSkeleton/>
       ) : (
         <FlatList
+          ListFooterComponent={isFetching && !isRefetching ? <ActivityIndicator color={theme.primary}/> : null}
           data={succursales}
           keyExtractor={(item) => item.Idsuccursale.toString()}
           renderItem={({ item }) => (
@@ -147,21 +138,17 @@ const SuccursaleListScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  addButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   list: { padding: 12 },
-  item: { padding: 16, borderRadius: 12, borderWidth: 1, elevation: 1 },
+  item: { padding: 16, borderRadius: 18, borderWidth: 1 },
   itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   iconContainer: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   itemContent: { flex: 1 },
   itemTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
   itemSubtitle: { fontSize: 13 },
-  itemFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  itemMeta: { fontSize: 12 },
+  itemFooter: { gap: 8, flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  itemMeta: { fontSize: 13, flexShrink: 1 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
   emptyText: { fontSize: 16, marginTop: 16 },
-  loader: { flex: 1, justifyContent: 'center' },
 });
 
 export default SuccursaleListScreen;

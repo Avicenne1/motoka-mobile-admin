@@ -1,4 +1,4 @@
-import { transactionsApi } from '../../api/transactions';
+import StatisticsPanel from './StatisticsPanel';
 
 import React from 'react';
 import {
@@ -53,10 +53,7 @@ const AdminAgenceDashboardScreen = () => {
     queryFn: () => succursalesApi.getAll(1),
   });
 
-  const { data: report } = useQuery({
-    queryKey: ['finance', 'report', 'agencies', {}],
-    queryFn: () => transactionsApi.report(),
-  });
+
 
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
@@ -80,28 +77,28 @@ const AdminAgenceDashboardScreen = () => {
       value: vehicules?.total?.toString() ?? '0',
       icon: 'truck',
       color: theme.success,
-      onPress: () => navigation.navigate('Vehicules'),
+      onPress: () => navigation.navigate('Vehicules',{screen:'VehiculeList'}),
     },
     {
       title: 'Chauffeurs',
       value: chauffeurs?.total?.toString() ?? '0',
       icon: 'account-group',
       color: theme.warning,
-      onPress: () => navigation.navigate('More'),
+      onPress: () => navigation.navigate('More', {screen:'Chauffeurs',initial:false,params:{screen:'ChauffeurList'}}),
     },
     {
       title: 'Courses',
       value: courses?.total?.toString() ?? '0',
       icon: 'map-marker-path',
       color: theme.info,
-      onPress: () => navigation.navigate('Courses'),
+      onPress: () => navigation.navigate('Courses',{screen:'CourseList'}),
     },
     {
       title: 'Succursales',
       value: succursales?.total?.toString() ?? '0',
       icon: 'domain',
       color: theme.primary,
-      onPress: () => navigation.navigate('More'),
+      onPress: () => navigation.navigate('More', {screen:'Succursales',initial:false,params:{screen:'SuccursaleList'}}),
     },
   ];
 
@@ -132,12 +129,7 @@ const AdminAgenceDashboardScreen = () => {
         </TouchableOpacity>
       </View>
 
-      {report && Object.entries(report).map(([currency, row]) => (
-        <View key={currency} style={{ backgroundColor: theme.surface, padding: 16, marginHorizontal: 16, borderRadius: 14, marginTop: 12 }}>
-          <Text style={{ color: theme.text, fontWeight: '700' }}>Solde · {row.solde.toLocaleString('fr-FR')} {currency}</Text>
-          <Text style={{ color: theme.textSecondary }}>Recettes {row.recettes.toLocaleString('fr-FR')} · Dépenses {row.depenses.toLocaleString('fr-FR')}</Text>
-        </View>
-      ))}
+      <Text style={{ marginHorizontal: 16, marginTop: 14, fontWeight: '600', color: theme.text }}>Vue d’ensemble · Toutes périodes</Text>
       <View style={styles.statsGrid}>
         {stats.map((stat) => (
           <StatCard
@@ -151,6 +143,7 @@ const AdminAgenceDashboardScreen = () => {
         ))}
       </View>
 
+
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: theme.text }]}>
           Actions rapides
@@ -158,7 +151,7 @@ const AdminAgenceDashboardScreen = () => {
         <View style={styles.actionsRow}>
           <TouchableOpacity
             style={[styles.quickAction, { backgroundColor: theme.surface }]}
-            onPress={() => navigation.navigate('Vehicules')}
+            onPress={() => navigation.navigate('Vehicules', {screen:'VehiculeForm',initial:false,params:{}})}
           >
             <View style={[styles.quickActionIcon, { backgroundColor: theme.success + '20' }]}>
               <MaterialCommunityIcons name='truck-plus' size={20} color={theme.success} />
@@ -170,7 +163,7 @@ const AdminAgenceDashboardScreen = () => {
 
           <TouchableOpacity
             style={[styles.quickAction, { backgroundColor: theme.surface }]}
-            onPress={() => navigation.navigate('Courses')}
+            onPress={() => navigation.navigate('Courses', {screen:'CourseForm',initial:false,params:{}})}
           >
             <View style={[styles.quickActionIcon, { backgroundColor: theme.info + '20' }]}>
               <MaterialCommunityIcons name='routes' size={20} color={theme.info} />
@@ -182,7 +175,7 @@ const AdminAgenceDashboardScreen = () => {
 
           <TouchableOpacity
             style={[styles.quickAction, { backgroundColor: theme.surface }]}
-            onPress={() => navigation.navigate('More')}
+            onPress={() => navigation.navigate('More', {screen:'Chauffeurs',initial:false,params:{screen:'ChauffeurForm',initial:false,params:{}}})}
           >
             <View style={[styles.quickActionIcon, { backgroundColor: theme.warning + '20' }]}>
               <MaterialCommunityIcons name='account-plus' size={20} color={theme.warning} />
@@ -194,7 +187,7 @@ const AdminAgenceDashboardScreen = () => {
 
           <TouchableOpacity
             style={[styles.quickAction, { backgroundColor: theme.surface }]}
-            onPress={() => navigation.navigate('More')}
+            onPress={() => navigation.navigate('More', {screen:'Succursales',initial:false,params:local ? {screen:'SuccursaleList'} : {screen:'SuccursaleForm',initial:false,params:{}}})}
           >
             <View style={[styles.quickActionIcon, { backgroundColor: theme.primary + '20' }]}>
               <MaterialCommunityIcons name={local ? 'domain' : 'domain-plus'} size={20} color={theme.primary} />
@@ -205,6 +198,7 @@ const AdminAgenceDashboardScreen = () => {
           </TouchableOpacity>
         </View>
       </View>
+      <StatisticsPanel />
     </ScrollView>
   );
 };
