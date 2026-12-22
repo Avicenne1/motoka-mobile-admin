@@ -79,7 +79,7 @@ const VehiculeItem = ({
       </View>
       <View style={styles.itemFooter}>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
-          <MaterialCommunityIcons name="gauge" size={12} /> {vehicule.kilometrage?.toLocaleString('fr-FR') || '0'} km
+          <MaterialCommunityIcons name="gauge" size={12} /> {vehicule.km_estimes ? '≈ ' + (Number(vehicule.kilometrage ?? 0) + vehicule.km_estimes).toLocaleString('fr-FR') : Number(vehicule.kilometrage ?? 0).toLocaleString('fr-FR')} km
         </Text>
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="seat-passenger" size={12} /> {vehicule.capacite?.passagers != null ? vehicule.capacite.passagers + ' places' : 'Places non précisées'}

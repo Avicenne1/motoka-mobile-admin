@@ -1,14 +1,22 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { TouchableOpacity } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { MoreStackParamList } from '../../navigation/AppNavigator';
+import type { PaginatedResponse } from '../../types/models';
+import { pretty } from '../../components/forms/calendar';
+import ChoiceRow from '../../components/ChoiceRow';
+import { cashDifference } from './financeDisplay';
 import { DocumentActions } from '../../components/DocumentActions';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeColors } from '../../stores/themeStore';
 import DateField from '../../components/forms/DateField';
 import FormField from '../../components/forms/FormField';
-import SelectField from '../../components/forms/SelectField';
+
 import { Action, ScopeFields, styles } from '../users/shared';
 import { cents, methods } from '../courses/payments';
 
@@ -54,8 +62,9 @@ function Count({ row, params }: { row: Branch; params: Filters }) {
   if (!closing && params.jour !== today()) return null;
   return <View style={{ gap: 8 }}>
     <FormField label={(closing ? 'Espèces comptées' : 'Fond initial') + ' (' + params.devise + ')'}
-      keyboardType="decimal-pad" value={value} onChangeText={enter} required />
-    {closing && valid && <Text style={{ color: delta ? theme.error : theme.success }}>Écart · {fmt(delta)}</Text>}
+      keyboardType="decimal-pad" value={value} onChangeText={enter} required
+      error={value && !valid?'Montant positif ou nul, avec deux décimales maximum.':undefined} />
+    {closing && valid && <Text style={{ color: delta ? theme.error : theme.success }}>{cashDifference(delta)} {delta ? fmt(Math.abs(delta))+' '+params.devise : ''}</Text>}
     {closing && valid && delta !== 0 && <FormField label="Justification de l’écart" value={note}
       onChangeText={explain} maxLength={255} required />}
     <Action label={title} disabled={mutation.isPending || !valid || (closing && delta !== 0 && !note.trim())}
@@ -65,21 +74,48 @@ function Count({ row, params }: { row: Branch; params: Filters }) {
   </View>;
 }
 
-export default function CashDayScreen() {
+type ClosedDay = {id:number; jour:string; nom:string; Idsuccursale:number; compte:number; ecart:number};
+function History({params,open}:{params:Filters;open:(row:ClosedDay)=>void}) {
+  const t = useThemeColors();
+  const q = useInfiniteQuery({
+    queryKey:['cashDay','history',params],initialPageParam:1,
+    queryFn:async({pageParam})=>(await apiClient.get<{data:PaginatedResponse<ClosedDay>}>(url+'/historique',
+      {params:{...params,page:pageParam}})).data.data,
+    getNextPageParam:p=>p.current_page<p.last_page?p.current_page+1:undefined,
+  });
+  const rows = q.data?.pages.flatMap(page=>page.data) ?? [];
+  return <View style={{gap:10}}>
+    <Text style={{color:t.textSecondary}}>Clôtures jusqu’au {pretty(params.jour)} · {params.devise}</Text>
+    {!q.isLoading && !q.error && !rows.length && <Text style={{color:t.text}}>Aucune clôture sur cette sélection.</Text>}
+    {rows.map(row=><TouchableOpacity key={row.id} accessibilityRole="button" onPress={()=>open(row)}
+        style={[styles.card,{backgroundColor:t.surface}]}>
+      <Text style={{color:t.textSecondary}}>{pretty(row.jour)} · {row.nom}</Text>
+      <Text style={[styles.heading,{color:t.text}]}>Compté · {fmt(row.compte)} {params.devise}</Text>
+      <Text style={{color:row.ecart?t.error:t.success}}>{cashDifference(row.ecart)} {row.ecart?fmt(Math.abs(row.ecart))+' '+params.devise:''}</Text>
+      <Text style={{color:t.primary,fontWeight:'600'}}>Consulter la clôture →</Text>
+    </TouchableOpacity>)}
+    {q.isFetching ? <ActivityIndicator/> : q.error ? <Action label="Réessayer" onPress={()=>q.isFetchNextPageError?q.fetchNextPage():q.refetch()}/>
+      : q.hasNextPage && <Action label="Clôtures précédentes" onPress={()=>q.fetchNextPage()}/>}
+  </View>;
+}
+
+export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackParamList,'CashDay'>) {
   const theme = useThemeColors();
   const { user, role } = useAuthStore();
   const focused = useIsFocused();
-  const [agency, setAgency] = useState(role === 'superAdmin' ? '' : String(user?.Idagence ?? ''));
-  const [branch, setBranch] = useState(String(user?.Idsuccursale ?? ''));
+  const [agency, setAgency] = useState(String(route.params?.agency ?? (role === 'superAdmin' ? '' : user?.Idagence ?? '')));
+  const [branch, setBranch] = useState(String(route.params?.branch ?? user?.Idsuccursale ?? ''));
   const [jour, setDay] = useState(today);
-  const [devise, setCurrency] = useState('CDF');
+  const [devise, setCurrency] = useState(route.params?.devise ?? 'CDF');
+  const [tab,select] = useState('Journée');
+  const history = tab==='Clôtures';
   const params = { jour, devise, Idagence: Number(agency), Idsuccursale: Number(branch) || undefined };
   const query = useQuery({
-    queryKey: ['cashDay', user?.id, params], enabled: focused && !!agency && !!jour && jour <= today(),
+    queryKey: ['cashDay', user?.id, params], enabled: !history && focused && !!agency && !!jour && jour <= today(),
     queryFn: async () => (await apiClient.get<{ data: { total: Totals; succursales: Branch[] } }>(url, { params })).data.data,
     refetchInterval: focused && jour === today() ? 30000 : false, retry: false,
   });
-  const data = query.error ? undefined : query.data;
+  const data = history || query.error ? undefined : query.data;
   const card = [styles.card, { backgroundColor: theme.surface }];
   const heading = [styles.heading, { color: theme.text }];
   const muted = { color: theme.textSecondary };
@@ -98,7 +134,7 @@ export default function CashDayScreen() {
       {line('Net tous modes', row.billets - row.rembourses + row.autres - row.depenses)}
       {line('Fond initial', row.fond)}
       {line('Mouvement net en espèces', row.especes)}
-      {line('Espèces attendues', row.theorique)}
+
       {devise === 'CDF' && <>
         <Text style={heading}>Billets des départs du jour</Text>
         {line('Tarifs attendus', row.attendu)}
@@ -111,18 +147,23 @@ export default function CashDayScreen() {
     </>;
   }
   return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => { if (agency && jour) void query.refetch(); }} />}>
+      keyboardShouldPersistTaps="handled" refreshControl={history?undefined:<RefreshControl refreshing={query.isRefetching} onRefresh={() => { if (agency && jour) void query.refetch(); }} />}>
+    <ChoiceRow label="Caisse" selected={tab} select={select} options={['Journée','Clôtures'].map(value=>({value,label:value}))}/>
     <View style={card}>
       <ScopeFields agency={agency} branch={branch} filter onBranch={setBranch} onAgency={v => { setAgency(v); setBranch(''); }} />
       {!agency && <Text style={muted}>Sélectionnez une agence pour consolider ses succursales.</Text>}
       <DateField label="Journée de Lubumbashi" today={today()} max={today()} value={jour} onSelect={setDay} required
         error={!jour || jour > today() ? 'Choisissez une date au plus tard aujourd’hui.' : undefined} />
-      <SelectField label="Devise" value={devise} onSelect={setCurrency} options={['CDF','USD'].map(value => ({ value, label: value }))} />
+      <ChoiceRow label="Devise" selected={devise} select={setCurrency} options={['CDF','USD'].map(value => ({ value, label: value }))} />
     </View>
-    {query.isLoading && <ActivityIndicator />}
-    {query.error && <Action label={query.error.message + ' · Réessayer'} onPress={() => query.refetch()} />}
+    {history && !!agency && !!jour && <History params={params} open={row=>{
+      setDay(row.jour);setBranch(String(row.Idsuccursale));select('Journée');
+    }}/>}
+    {!history && query.isLoading && <ActivityIndicator />}
+    {!history && query.error && <Action label={query.error.message + ' · Réessayer'} onPress={() => query.refetch()} />}
     {data && !branch && <View style={card}>
-      <Text style={heading}>Consolidation · {devise}</Text>
+      <Text style={muted}>Espèces attendues · Toutes les succursales</Text>
+      <Text style={{color:theme.text,fontWeight:'800',fontSize:25}}>{fmt(data.total.theorique)} {devise}</Text>
       {summary(data.total)}
       <Text style={muted}>Sélectionnez une succursale pour consulter les détails et gérer sa caisse.</Text>
     </View>}
@@ -130,6 +171,14 @@ export default function CashDayScreen() {
       <Text style={heading}>{row.nom} · {devise}</Text>
       <Text style={muted}>{row.session?.ferme_le ? 'Clôturée · bilan figé' : row.session ? 'Ouverte · Agent #' + row.session.ouvert_par : 'Sans ouverture'}</Text>
       {branch || !row.id ? <>
+        <View style={{backgroundColor:theme.background,padding:16,borderRadius:14,gap:6}}>
+          <Icon name="cash-register" size={24} color={theme.primary}/>
+          <Text style={muted}>Espèces attendues</Text>
+          <Text style={{color:theme.text,fontSize:24,fontWeight:'800'}}>{fmt(row.theorique)} {devise}</Text>
+          <Text style={muted}>Fond initial + mouvement net en espèces</Text>
+        </View>
+        {!!row.id && <Count key={[jour,devise,row.id,!!row.session].join('-')} row={row} params={params} />}
+        <Text style={heading}>Détail des mouvements</Text>
         {summary(row)}
         <Text style={heading}>Net par mode</Text>
         {Object.entries(row.modes).map(([mode, amount]) => <View key={mode}>{line(methods[mode as keyof typeof methods] ?? 'Non précisé', amount)}</View>)}
@@ -140,7 +189,6 @@ export default function CashDayScreen() {
         </View>)}
         {!!row.impayes.length && <Text style={heading}>Créances par siège</Text>}
         {row.impayes.map((p,i) => <View key={i}>{line('#' + p.course + ' · ' + (p.nom || 'Voyageur') + ' · siège ' + p.siege, p.reste)}</View>)}
-        {!!row.id && <Count key={[jour,devise,row.id,!!row.session].join('-')} row={row} params={params} />}
       </> : <>
         {line('Espèces attendues', row.theorique)}
         {row.session?.ferme_le && line('Écart', row.session.ecart)}

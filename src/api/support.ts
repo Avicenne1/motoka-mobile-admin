@@ -22,8 +22,8 @@ type Detail = Ticket & {
 };
 
 export const supportApi = {
-  async list(page: number, q: string, statut: string, niveau?: Level) {
-    return (await apiClient.get<PaginatedResponse<Ticket>>('/support', { params: { page, q, statut, niveau } })).data;
+  async list(page: number, q: string, statut: string, niveau?: Level, priorite?: string) {
+    return (await apiClient.get<PaginatedResponse<Ticket>>('/support', { params: { page, q, statut, niveau, priorite } })).data;
   },
   async create(input: Input) {
     return (await apiClient.post<{ data: Ticket }>('/support', input)).data.data;

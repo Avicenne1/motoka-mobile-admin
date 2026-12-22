@@ -51,11 +51,17 @@ Les notifications de l’étape 18 sont accessibles via **Plus → Notifications
 
 ## Vérification
 
+Utiliser `npm ci` avec le fichier de verrouillage du dépôt. La configuration a été vérifiée avec Node 24.16 et npm 11.13. Les cinq règles `overrides` de `package.json` imposent des versions de `glob`, `minimatch`, `zod`, `css-what` et `plist` au-delà des plages déclarées par certains outils. Lors d’une évolution du SDK Expo, réévaluer chaque règle et la retirer dès que la dépendance parente accepte une version corrigée.
+
 ```powershell
+npm audit
 npx tsc --noEmit
+node --test tests/dependencies.test.cjs
 node --test tests/mobile.test.cjs
 node --test tests/course.integration.cjs
 ```
+
+Les tests de compatibilité vérifient les filtres de fichiers, les sélecteurs CSS des SVG, les fichiers plist, les schémas Expo DevTools, la lecture des images par Metro et les paramètres de navigation. Après une mise à jour, vérifier aussi l’export Android et tester les parcours de navigation sur appareil.
 
 Les tests mobiles simulent les dépendances natives et les réponses HTTP. La recette d’intégration utilise les modules API du mobile et un vrai serveur Laravel. Elle attend `../motoka-backend/backend-motoka` depuis cette racine, PHP avec SQLite et les dépendances Composer de développement. Elle crée ses propres comptes et une base temporaire, puis vérifie le transport, le retrait, la caisse et les deux niveaux de support. Elle ne pilote pas l’émulateur.
 
@@ -143,3 +149,9 @@ Dans **Finances → Dépense**, sélectionner une course pour reprendre sa succu
 Dans **Finances → Bilan → Analyser la rentabilité**, appliquer les filtres du bilan et sélectionner la devise et le regroupement. Le résultat correspond aux recettes du journal moins les dépenses enregistrées, hors annulations. Les montants liés aux courses reposent sur la part de l’agence. Les dépenses de paie et d’entretien déjà enregistrées ne doivent pas être saisies de nouveau.
 
 Les charges communes ne sont pas ventilées arbitrairement. Elles figurent dans « Non affecté » et dans le résultat global. Les litres renseignés indiquent les achats documentés. Le module ne mesure pas la consommation réelle du moteur. Les dates sont celles des écritures. Retirer le filtre de dates pour suivre un trajet dont les frais et les recettes couvrent plusieurs jours.
+
+## Inscription autonome
+
+Depuis la connexion, choisir **Créer mon agence**, renseigner l’agence et son premier administrateur, puis confirmer le code reçu par e-mail. Le récapitulatif utilise les tarifs et quotas Starter de l’API. Après création, le tableau de bord propose les premières démarches jusqu’à la première course. La planification nécessite deux succursales distinctes.
+
+En développement avec `MAIL_MAILER=log`, le code est écrit dans le journal Laravel. La livraison réelle exige un transport de messagerie configuré sur le serveur. Voir la [documentation API](src/documentation.md).

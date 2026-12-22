@@ -16,6 +16,7 @@ require.cache[require.resolve('expo-secure-store')] = { loaded: true, exports: {
 }};
 require.cache[require.resolve('@react-native-async-storage/async-storage')] = { loaded: true, exports: {
   getItem: async key => legacy.get(key),
+  setItem: async (key, value) => { legacy.set(key, value); },
   multiRemove: async keys => keys.forEach(key => legacy.delete(key)),
 }};
 

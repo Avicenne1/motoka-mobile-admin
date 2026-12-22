@@ -92,7 +92,7 @@ const ChauffeurItem = ({
 
         <Text style={[styles.itemMeta, { color: theme.textMuted }]}>
           <MaterialCommunityIcons name="cash" size={12} />{' '}
-          {Number(chauffeur.chauffeur.revenu || 0).toLocaleString()} FCFA
+          {Number(chauffeur.chauffeur.revenu || 0).toLocaleString()} CDF
         </Text>
       </View>
     ) : (

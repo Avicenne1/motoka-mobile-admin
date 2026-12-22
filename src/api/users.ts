@@ -12,7 +12,7 @@ export type Account = Omit<User, 'role_enum'> & {
   role_enum: AccountRole;
   est_actif: boolean;
   agence?: { nom: string } | null;
-  succursale?: { nom: string } | null;
+  succursale?: { Idmanager?: number | null; nom: string } | null;
 };
 const routes = { adminAgence: 'admin-agence', adminSuccursale: 'admin-succursale', dispatcher: 'dispatcher' };
 type Filters = { q?: string; Idagence?: number; Idsuccursale?: number; role_enum?: string; est_actif?: number };

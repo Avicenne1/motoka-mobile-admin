@@ -34,26 +34,43 @@ const AdminAgenceDashboardScreen = () => {
   const [refreshing, setRefreshing] = React.useState(false);
 
   const { data: vehicules } = useQuery({
-    queryKey: ['vehicules'],
+    queryKey: ['vehicules', 'overview', user?.Idagence, user?.Idsuccursale],
     queryFn: () => vehiculesApi.getAll(1),
   });
 
   const { data: chauffeurs } = useQuery({
-    queryKey: ['chauffeurs'],
+    queryKey: ['chauffeurs', 'overview', user?.Idagence, user?.Idsuccursale],
     queryFn: () => chauffeursApi.getAll(1),
   });
 
   const { data: courses } = useQuery({
-    queryKey: ['courses'],
+    queryKey: ['courses', 'overview', user?.Idagence, user?.Idsuccursale],
     queryFn: () => coursesApi.getAll(1),
   });
 
   const { data: succursales } = useQuery({
-    queryKey: ['succursales'],
+    queryKey: ['succursales', 'overview', user?.Idagence, user?.Idsuccursale],
     queryFn: () => succursalesApi.getAll(1),
   });
 
 
+
+  const addBranch = () => navigation.navigate('More', {
+    screen: 'Succursales', initial: false, params: { screen: 'SuccursaleForm', initial: false, params: {} },
+  });
+  const branches = succursales?.total ?? 0;
+  const steps = [
+    { label: 'Agence créée', done: true, run: addBranch },
+    { label: 'Ajouter la première succursale', done: branches > 0, run: addBranch },
+    { label: 'Enregistrer un véhicule', done: !!vehicules?.total,
+      run: () => navigation.navigate('Vehicules', { screen: 'VehiculeForm', initial: false, params: {} }) },
+    { label: 'Ajouter un chauffeur', done: !!chauffeurs?.total,
+      run: () => navigation.navigate('More', { screen: 'Chauffeurs', initial: false, params: { screen: 'ChauffeurForm', initial: false, params: {} } }) },
+    { label: branches === 1 ? 'Ajouter la succursale d’arrivée' : 'Planifier la première course', done: !!courses?.total,
+      run: branches < 2 ? addBranch : () => navigation.navigate('Courses', { screen: 'CourseForm', initial: false, params: {} }) },
+  ];
+  const progress = steps.filter(item => item.done).length * 20;
+  const [collapsed, collapse] = React.useState(false);
 
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
@@ -129,6 +146,25 @@ const AdminAgenceDashboardScreen = () => {
         </TouchableOpacity>
       </View>
 
+      {role === 'adminAgence' && vehicules && chauffeurs && succursales && courses && !courses.total &&
+        <View style={{ marginTop: 16, marginHorizontal: 16, backgroundColor: theme.surface, padding: 16, borderRadius: 18, gap: 12 }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: !collapsed }}
+            onPress={() => collapse(!collapsed)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: theme.text, fontWeight: '700', flex: 1, fontSize: 16 }}>Configurer mon agence</Text>
+            <Text style={{ color: theme.primary, fontWeight: '700' }}>{progress} %</Text>
+            <MaterialCommunityIcons name={collapsed ? 'chevron-down' : 'chevron-up'} size={22} color={theme.textSecondary}/>
+          </TouchableOpacity>
+          <View style={{ height: 6, borderRadius: 6, backgroundColor: theme.surfaceVariant }}>
+            <View style={{ height: 6, borderRadius: 6, width: `${progress}%`, backgroundColor: theme.primary }}/>
+          </View>
+          {!collapsed && steps.map((item, index) => <TouchableOpacity key={index} disabled={item.done} onPress={item.run}
+            style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
+            <MaterialCommunityIcons name={item.done ? 'check-circle' : 'circle-outline'} size={22} color={item.done ? theme.success : theme.primary}/>
+            <Text style={{ flex: 1, color: item.done ? theme.textSecondary : theme.text }}>{item.label}</Text>
+            {!item.done && <MaterialCommunityIcons name="chevron-right" color={theme.textMuted} size={20}/>}
+          </TouchableOpacity>)}
+          {!collapsed && branches < 2 && <Text style={{ color: theme.textSecondary }}>Prévoyez deux succursales distinctes pour le départ et l’arrivée.</Text>}
+        </View>}
       <Text style={{ marginHorizontal: 16, marginTop: 14, fontWeight: '600', color: theme.text }}>Vue d’ensemble · Toutes périodes</Text>
       <View style={styles.statsGrid}>
         {stats.map((stat) => (

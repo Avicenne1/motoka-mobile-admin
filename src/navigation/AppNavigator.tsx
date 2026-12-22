@@ -1,3 +1,5 @@
+import { DiscoverScreen, WelcomeScreen } from '../screens/auth/WelcomeScreen';
+import { shouldWelcome } from '../utils/welcome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CashDayScreen from '../screens/dashboard/CashDayScreen';
 import Fleet from '../screens/courses/Fleet';
@@ -23,6 +25,7 @@ import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-na
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuthStore } from '../stores/authStore';
 import { useThemeColors } from '../stores/themeStore';
+import RegisterAgencyScreen from '../screens/auth/RegisterAgencyScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
 import AdminAgenceDashboardScreen from '../screens/dashboard/AdminAgenceDashboardScreen';
@@ -57,7 +60,9 @@ export type RootStackParamList = {
 };
 
 export type AuthStackParamList = {
+  Welcome: undefined;
   Login: undefined;
+  RegisterAgency: undefined;
 };
 
 export type MainTabParamList = {
@@ -74,7 +79,7 @@ export type MoreStackParamList = {
   UserDetail: { id: number };
   UserForm: { account?: Account } | undefined;
   Abonnements: undefined;
-  CashDay: undefined;
+  CashDay: {agency?:number;branch?:number;devise?:string} | undefined;
   Finance: undefined;
   FinanceForm: { expense: boolean; courseId?: number; agency?: number; branch?: number; devise?: string };
   Support: undefined;
@@ -104,7 +109,7 @@ export type AgenceStackParamList = {
 
 export type VehiculeStackParamList = {
   VehiculeList: undefined;
-  VehiculeDetail: { vehiculeId: number };
+  VehiculeDetail: { vehiculeId: number; alerts?: boolean };
   VehiculeForm:{vehicule?: Vehicule} | undefined;
 };
 export type CourseStackParamList = {
@@ -135,15 +140,24 @@ const SuccursaleStack = createNativeStackNavigator<{
   SuccursaleDetail: { succursaleId: number };
   SuccursaleForm: { succursale?: Succursale } | undefined;
 }>();
-const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined; ChangePassword: undefined }>();
+const ProfileStack = createNativeStackNavigator<{ ProfileMain: undefined; Discover: undefined; ChangePassword: undefined }>();
 
 
 // Stack pour l'authentification
-const AuthNavigator = () => (
-  <AuthStack.Navigator screenOptions={{ headerShown: false }}>
+const AuthNavigator = () => {
+  const [first, setFirst] = React.useState<boolean>();
+  React.useEffect(() => {
+    let mounted = true;
+    void shouldWelcome(false).then(show => { if (mounted) setFirst(show); });
+    return () => { mounted = false; };
+  }, []);
+  if (first === undefined) return null;
+  return <AuthStack.Navigator initialRouteName={first ? 'Welcome' : 'Login'} screenOptions={{ headerShown: false }}>
+    <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
     <AuthStack.Screen name="Login" component={LoginScreen} />
-  </AuthStack.Navigator>
-);
+    <AuthStack.Screen name="RegisterAgency" component={RegisterAgencyScreen} />
+  </AuthStack.Navigator>;
+};
 
 const MoreNavigator = () => {
   const role = useAuthStore(state => state.role);
@@ -294,6 +308,7 @@ const ProfileNavigator = () => {
         component={ProfileScreen}
         options={{ title: 'Mon profil' }}
       />
+      <ProfileStack.Screen name="Discover" component={DiscoverScreen} options={{ headerShown: false }}/>
       <ProfileStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Mot de passe' }} />
     </ProfileStack.Navigator>
   );
@@ -362,6 +377,9 @@ const MainNavigator = () => {
 
 const AppNavigator = () => {
   const { isAuthenticated } = useAuthStore();
+  React.useEffect(() => {
+    if (isAuthenticated) void shouldWelcome(true);
+  }, [isAuthenticated]);
 
   return (
     <NavigationContainer>

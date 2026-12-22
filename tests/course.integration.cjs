@@ -196,6 +196,9 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   const profit = (await apiClient.get('/finances/rentabilite?devise=CDF')).data.data;
   assert.equal(profit.courses.find(c => c.id === id).postes.peage, 50000);
   assert.equal((await transactionsApi.getAll()).total, 1);
+  assert.equal((await transactionsApi.getAll(1,{q:'#'+id})).total,1);
+  assert.equal((await depensesApi.getAll(1,{q:'Péage'})).total,1);
+  assert.equal((await depensesApi.getAll(1,{q:'#'+id,devise:'USD'})).total,0);
   await login('driver', 'chauffeur');
   const detail = await supportApi.detail(ticketId);
   assert.equal(detail.statut_ENUM, 'ferme');

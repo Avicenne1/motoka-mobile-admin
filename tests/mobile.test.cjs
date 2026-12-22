@@ -607,3 +607,68 @@ test('Driver dashboard prioritizes live trips, confirmations and timed departure
   assert.equal(driverStep(trips[4]),null);
   assert.deepEqual(driverSchedule([]),[]);
 });
+
+test('Journal groups receipts by Lubumbashi day and keeps date-only values', () => {
+  const { journalDay } = require('../src/screens/dashboard/financeDisplay');
+  assert.equal(journalDay('2026-12-31T21:59:59Z'),'2026-12-31');
+  assert.equal(journalDay('2026-12-31T22:00:00Z'),'2027-01-01');
+  assert.equal(journalDay('2026-12-31'),'2026-12-31');
+});
+test('Cash reconciliation distinguishes deficits, excesses and exact counts', () => {
+  const { cashDifference, balanceDelta } = require('../src/screens/dashboard/financeDisplay');
+  assert.equal(cashDifference(-1),'Manquant');
+  assert.equal(cashDifference(1),'Excédent');
+  assert.equal(cashDifference(0),'Caisse équilibrée');
+  assert.equal(balanceDelta(3.20,3.10),0.10);
+});
+
+test('Visibilité des rôles et identification du responsable de succursale', () => {
+  const { visibleRole, isManager } = require('../src/screens/users/accounts');
+  assert.equal(visibleRole('adminSuccursale', 'adminSuccursale'), false);
+  assert.equal(visibleRole('adminSuccursale', 'dispatcher'), true);
+  assert.equal(visibleRole('adminAgence', 'superAdmin'), false);
+  assert.equal(isManager({ id: 4, succursale: { Idmanager: '4' } }), true);
+  assert.equal(isManager({ id: 5, succursale: { Idmanager: 4 } }), false);
+  assert.equal(isManager({ id: 4 }), false);
+});
+
+test('Inscription agence, validation du code et ouverture de session', async () => {
+  const { authApi } = require('../src/api/auth');
+  const previous = apiClient.defaults.adapter;
+  const admin = { id: 17, role_enum: 'adminAgence', Idagence: 8 };
+  try {
+    apiClient.defaults.adapter = async config => {
+      if (config.url === '/register-agence/code') {
+        assert.deepEqual(JSON.parse(config.data), { admin_email: 'admin@example.org' });
+        return { data: { plan: { nomAgence: 'Starter' } }, status: 200, config };
+      }
+      assert.equal(config.url, '/register-agence');
+      assert.equal(JSON.parse(config.data).code, '123456');
+      return { data: { admin, token: 'signup-token' }, status: 201, config };
+    };
+    assert.equal((await authApi.requestCode('admin@example.org')).nomAgence, 'Starter');
+    await store.getState().register({ code: '123456', admin_email: 'admin@example.org' });
+    assert.equal(store.getState().isAuthenticated, true);
+    assert.equal(store.getState().user.Idagence, 8);
+    assert.equal(secure.get('auth_token'), 'signup-token');
+    assert.equal(apiClient.defaults.headers.common.Authorization, 'Bearer signup-token');
+  } finally {
+    await store.getState().clearSession();
+    apiClient.defaults.adapter = previous;
+  }
+});
+
+test('Présentation au premier lancement, session restaurée et déconnexion', async () => {
+  const { shouldWelcome, finishWelcome } = require('../src/utils/welcome');
+  const { clearAuthData } = require('../src/utils/tokenManager');
+  const key = 'motoka.welcome.seen';
+  legacy.delete(key);
+  assert.equal(await shouldWelcome(false), true);
+  await finishWelcome();
+  assert.equal(await shouldWelcome(false), false);
+  legacy.delete(key);
+  assert.equal(await shouldWelcome(true), false);
+  await clearAuthData();
+  assert.equal(await shouldWelcome(false), false);
+  legacy.delete(key);
+});

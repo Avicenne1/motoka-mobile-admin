@@ -92,7 +92,7 @@ const SuccursaleListScreen = () => {
 
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name={"domain-outline" as any} size={64} color={theme.textMuted} />
+      <MaterialCommunityIcons name="office-building-outline" size={64} color={theme.textMuted} />
       <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
         Aucune succursale trouvée
       </Text>

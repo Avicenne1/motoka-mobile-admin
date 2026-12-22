@@ -1,3 +1,7 @@
+import { can } from '../../navigation/access';
+import type { MoreStackParamList } from '../../navigation/AppNavigator';
+import { roleNames } from '../../api/users';
+import Constants from 'expo-constants';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 // src/screens/profile/ProfileScreen.tsx
 import React from 'react';
@@ -7,7 +11,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Switch,
+  Switch, Alert,
 } from 'react-native';
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeStore, useThemeColors } from '../../stores/themeStore';
@@ -17,6 +21,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
 type MenuItem = {
+  action: () => void;
   icon: IconName;
   label: string;
   color: string;
@@ -25,17 +30,18 @@ type MenuItem = {
 
 const ProfileScreen = () => {
   const theme = useThemeColors();
-  const navigation = useNavigation<NavigationProp<{ ChangePassword: undefined }>>();
-  const { user, logout } = useAuthStore();
+  const navigation = useNavigation<NavigationProp<{ Discover: undefined; ChangePassword: undefined }>>();
+  const { user, role, logout } = useAuthStore();
   const { isDark, toggleTheme } = useThemeStore();
 
-  const menuItems : MenuItem[] = [
-    { icon: 'account-edit', label: 'Modifier profil', color: theme.primary },
-    { icon: 'shield-check', label: 'Modifier mon mot de passe', color: theme.success },
-    { icon: 'bell' as any, label: 'Paramètres notifications', color: theme.warning },
-    { icon: 'help-circle', label: 'Aide & Support', color: theme.info },
-    { icon: 'information', label: 'À propos', color: theme.secondary },
+  const more = navigation.getParent<NavigationProp<MoreStackParamList>>();
+  const menuItems: MenuItem[] = [
+    { icon: 'shield-check', label: 'Modifier mon mot de passe', color: theme.success, action: () => navigation.navigate('ChangePassword') },
+    { icon: 'compass-outline', label: 'Découvrir Motoka', color: theme.primary, action: () => navigation.navigate('Discover') },
+    { icon: 'bell', label: 'Notifications', color: theme.warning, action: () => more?.navigate('Notifications') },
   ];
+  if (can(role, 'DriverProfile')) menuItems.unshift({ icon: 'steering', label: 'Mon dossier chauffeur', color: theme.primary, action: () => more?.navigate('DriverProfile') });
+  if (can(role, 'Support')) menuItems.push({ icon: 'help-circle', label: 'Support et réclamations', color: theme.info, action: () => more?.navigate('Support') });
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -47,14 +53,14 @@ const ProfileScreen = () => {
           </Text>
         </View>
         <Text style={[styles.name, { color: theme.text }]}>
-          {user?.name || 'Utilisateur'}
+          {[user?.name, user?.prenom].filter(Boolean).join(' ') || 'Utilisateur'}
         </Text>
         <Text style={[styles.email, { color: theme.textSecondary }]}>
-          {user?.email || 'email@example.com'}
+          {user?.email || 'E-mail non renseigné'}
         </Text>
         <View style={[styles.roleBadge, { backgroundColor: theme.primary + '20' }]}>
           <Text style={[styles.roleText, { color: theme.primary }]}>
-            {user?.role_enum === 'superAdmin' ? 'Super Administrateur' : user?.role_enum}
+            {role ? roleNames[role] : 'Utilisateur'}
           </Text>
         </View>
       </View>
@@ -84,7 +90,7 @@ const ProfileScreen = () => {
         {menuItems.map((item, index) => (
           <TouchableOpacity 
             key={index}
-            onPress={item.icon === 'shield-check' ? () => navigation.navigate('ChangePassword') : undefined}
+            onPress={item.action}
             style={[
               styles.menuItem, 
               index < menuItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.border }
@@ -106,7 +112,9 @@ const ProfileScreen = () => {
       {/* Logout */}
       <TouchableOpacity 
         style={[styles.logoutButton, { backgroundColor: theme.error + '15' }]} 
-        onPress={logout}
+        onPress={() => Alert.alert('Se déconnecter ?', 'Vous devrez vous reconnecter pour accéder à votre compte.', [
+          { text: 'Annuler' }, { text: 'Se déconnecter', style: 'destructive', onPress: () => logout() },
+        ])}
       >
         <MaterialCommunityIcons name="logout" size={20} color={theme.error} />
         <Text style={[styles.logoutText, { color: theme.error }]}>
@@ -115,7 +123,7 @@ const ProfileScreen = () => {
       </TouchableOpacity>
 
       <Text style={[styles.version, { color: theme.textMuted }]}>
-        Motoka Admin v1.0.0
+        Motoka Admin {Constants.expoConfig?.version}
       </Text>
     </ScrollView>
   );

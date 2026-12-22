@@ -85,6 +85,7 @@ export interface Vehicule {
     visite_technique: string | null;
   };
   kilometrage?: number | null;
+  km_estimes?: number;
   Idagence?: number ;
   created_at: string;
   updated_at: string;
@@ -213,7 +214,7 @@ export interface Notification {
   IdNotification: number;
   titre: string;
   message: string;
-  type: 'course' | 'colis' | 'retrait' | 'support' | 'salaire';
+  type: 'course' | 'colis' | 'retrait' | 'support' | 'salaire' | 'vehicule';
   resource_id: number;
   created_at: string;
   lu_le: string | null;
@@ -302,9 +303,9 @@ export interface Maintenance {
 }
 
 export interface AlerteMaintenance {
-  IdAlertemaintenance: number;
+  IdAlertemaintenance: number | string;
   type_alerte: string;
-  seuil_valeur: number;
+  seuil_valeur: number | null;
   message: string;
   date_alerte: string | null;
   Idvehicule: number;

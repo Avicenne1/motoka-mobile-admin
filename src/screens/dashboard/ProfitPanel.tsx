@@ -1,3 +1,4 @@
+import ChoiceRow from '../../components/ChoiceRow';
 import React, { useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -6,7 +7,7 @@ import { apiClient } from '../../api/client';
 import type { FinanceFilters } from '../../api/transactions';
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeColors } from '../../stores/themeStore';
-import SelectField from '../../components/forms/SelectField';
+
 import { Action, styles } from '../users/shared';
 
 const axes = { courses: 'Courses', vehicules: 'Véhicules', itineraires: 'Itinéraires', succursales: 'Succursales' };
@@ -49,15 +50,16 @@ export default function ProfitPanel({ filters }: { filters: FinanceFilters }) {
     <Action label={open ? 'Masquer la rentabilité' : 'Analyser la rentabilité'} onPress={() => setOpen(!open)} />
     {open && <>
       <Text style={muted}>Dates et périmètre du bilan. Chaque groupe déduit uniquement ses charges affectées. Les dépenses communes restent dans « Non affecté ».</Text>
-      {!filters.devise && <SelectField label="Devise" value={currency} onSelect={choose}
-        options={['CDF','USD'].map(value => ({ value, label: value }))} />}
-      <SelectField label="Regrouper par" value={axis} onSelect={v => { select(v as Axis); more(8); }}
-        options={Object.entries(axes).map(([value,label]) => ({value,label}))} />
+      {!filters.devise && <ChoiceRow label="Devise" selected={currency} select={choose}
+        options={['CDF','USD'].map(value=>({value,label:value}))}/>}
+      <ChoiceRow label="Regrouper par" selected={axis} select={v=>{select(v);more(8);}}
+        options={(Object.keys(axes) as Axis[]).map(value=>({value,label:axes[value]}))}/>
       {q.isLoading && <ActivityIndicator color={theme.primary} />}
       {q.error ? <Action label={q.error.message + ' · Réessayer'} onPress={() => q.refetch()} /> : q.data && <>
         <Text style={[styles.heading, { color: theme.text }]}>Résultat de la période</Text>
         {summary(q.data.total)}
-        {q.data[axis].slice(0,count).map(row => <View key={row.id} style={{ gap: 4, borderTopWidth: 1, borderColor: theme.border, paddingVertical: 10 }}>
+        <Text style={muted}>Du résultat le plus élevé au plus faible · Non affecté en dernier</Text>
+        {[...q.data[axis]].sort((a,b)=>Number(!a.id)-Number(!b.id)||b.resultat-a.resultat).slice(0,count).map(row => <View key={row.id} style={{ gap: 4, borderTopWidth: 1, borderColor: theme.border, paddingVertical: 10 }}>
           <Text style={{ color: theme.text, fontWeight: '700' }}>{row.id ? '#' + row.id + ' · ' : ''}{row.nom}</Text>
           {summary(row)}
         </View>)}

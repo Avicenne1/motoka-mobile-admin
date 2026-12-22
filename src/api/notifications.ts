@@ -2,9 +2,9 @@ import { apiClient } from './client';
 import type { Notification, PaginatedResponse } from '../types/models';
 
 export const notificationsApi = {
-  async getAll(page = 1, unread = false) {
+  async getAll(page = 1, unread = false, type?: Notification['type']) {
     return (await apiClient.get<PaginatedResponse<Notification>>('/notifications', {
-      params: { page, non_lues: unread ? 1 : 0 },
+      params: { page, type, non_lues: unread ? 1 : 0 },
     })).data;
   },
   async count() {

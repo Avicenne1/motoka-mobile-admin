@@ -147,13 +147,13 @@ const SuccursaleFormScreen = () => {
             options={(agencies.data ?? []).map(a => ({ value: String(a.Idagence), label: a.nom }))}
             onSelect={agency => setFormData({ ...formData, agency, manager: '' })} />}
           <FormField label="Ville" icon="city" value={formData.ville} required
-            onChangeText={ville => setFormData({ ...formData, ville })} placeholder="Lubumbashi" error={errors.ville} />
+            onChangeText={ville => setFormData({ ...formData, ville })} placeholder="Butembo" error={errors.ville} />
           <FormField
             label="Nom de la succursale"
             icon="domain"
             value={formData.nom}
             onChangeText={(text) => setFormData({ ...formData, nom: text })}
-            placeholder="Succursale Thies"
+            placeholder="Succursale de Butembo"
             required
             error={errors.nom}
           />
@@ -163,7 +163,7 @@ const SuccursaleFormScreen = () => {
             icon="map-marker"
             value={formData.adresse}
             onChangeText={(text) => setFormData({ ...formData, adresse: text })}
-            placeholder="Avenue Lamine Gueye"
+            placeholder="Boulevard Président de la République, Butembo"
             required
             error={errors.adresse}
           />
@@ -173,7 +173,7 @@ const SuccursaleFormScreen = () => {
             icon="phone"
             value={formData.telephone}
             onChangeText={(text) => setFormData({ ...formData, telephone: text })}
-            placeholder="771234567"
+            placeholder="+243 97 000 00 00"
             keyboardType="phone-pad"
             required
             error={errors.telephone}

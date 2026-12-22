@@ -1,3 +1,5 @@
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { AuthStackParamList } from '../../navigation/AppNavigator';
 // src/screens/auth/LoginScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -14,7 +16,7 @@ import {
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeColors } from '../../stores/themeStore';
 
-const LoginScreen = () => {
+const LoginScreen = ({ navigation }: NativeStackScreenProps<AuthStackParamList, "Login">) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -100,6 +102,14 @@ const LoginScreen = () => {
               <Text style={styles.loginButtonText}>Se connecter</Text>
             )}
           </TouchableOpacity>
+          <View style={{ marginTop: 26, paddingTop: 20, borderTopColor: theme.border, borderTopWidth: 1 }}>
+            <Text style={{ textAlign: 'center', color: theme.textSecondary }}>Vous gérez une agence de transport ?</Text>
+            <TouchableOpacity disabled={isLoading} accessibilityRole="button" onPress={() => {
+              clearError(); setPassword(''); navigation.navigate('RegisterAgency');
+            }} style={{ padding: 14, marginTop: 10, borderRadius: 12, backgroundColor: theme.primary + '18' }}>
+              <Text style={{ textAlign: 'center', color: theme.primary, fontWeight: '700', fontSize: 16 }}>Créer mon agence →</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

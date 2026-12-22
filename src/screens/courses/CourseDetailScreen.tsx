@@ -1,3 +1,4 @@
+import { DetailActions } from '../../components/DetailActions';
 import DriverSignal from './DriverSignal';
 import { Summary } from '../../components/DetailSummary';
 import ChoiceRow from '../../components/ChoiceRow';
@@ -61,7 +62,7 @@ const CourseDetailScreen = () => {
   const queryClient = useQueryClient();
   const { courseId } = route.params as { courseId: number };
 
-  const [activeTab, setActiveTab] = useState<'details' | 'colis' | 'paiement'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'suivi' | 'colis' | 'paiement'>('details');
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [assignType, setAssignType] = useState<'chauffeur' | 'vehicule' | null>(null);
@@ -103,7 +104,7 @@ const CourseDetailScreen = () => {
       Alert.alert('Changement impossible', e.message);
     },
     onSuccess: () => {
-      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'chauffeur-salaires', 'vehicules', 'vehicule', 'colis', 'finance']) {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'chauffeur-salaires', 'vehicules', 'vehicule', 'vehicule-alertes', 'colis', 'finance']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
@@ -186,7 +187,7 @@ const CourseDetailScreen = () => {
   const amount = (n:unknown,unit:string) => n == null || n === '' ? '—' : Number(n).toLocaleString('fr-FR') + ' ' + unit;
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView style={styles.scrollView}>
+      <ScrollView contentContainerStyle={[styles.scrollView, { paddingBottom: 72 }]}>
         {/* Header Card */}
         <View style={[styles.headerCard, { backgroundColor: theme.surface }]}>
           <View style={styles.headerTop}>
@@ -243,24 +244,21 @@ const CourseDetailScreen = () => {
           </View>
         </View>
 
-        <View style={[styles.headerCard, { backgroundColor: theme.surface, gap: 8 }]}>
-          <Text style={{ color: theme.text, fontWeight: 'bold' }}>{course.origine?.nom ?? course.AdresseDepart} → {course.destination?.nom ?? course.AdresseArrive}</Text>
-          {([['Départ', course.depart_signale_le, course.depart_confirme_le], ['Arrivée', course.arrivee_signale_le, course.arrivee_confirme_le]] as const)
-            .map(([name, sent, confirmed]) => <Text key={name} style={{ color: theme.text }}>{name}
-              {sent ? ' · Signalement du chauffeur ' + stamp(sent) : ''}
-              {confirmed ? ' · Confirmation ' + stamp(confirmed) : sent && live ? ' · En attente de confirmation' : ' · Non renseigné'}</Text>)}
-          {role !== 'dispatcher' && course.statut_enum !== 'en_attente' &&
-            <Tracking key={course.Idcource} trip={course} driver={driver} />}
-          <RouteGuide trip={course} driver={driver} />
-          {driver && live && <DriverSignal key={courseId} trip={course}/>}
+        {driver && live && <View style={{ marginBottom: 12 }}><DriverSignal key={courseId} trip={course}/></View>}
+        <DetailActions items={[
+          origin && course.type_course !== 'colis' && { label: 'Passagers et billets', icon: 'ticket-outline', run: () => navigation.navigate('Tickets', { courseId }) },
+          origin && waiting && !reported && can(role, 'CourseForm') && { label: 'Modifier', icon: 'pencil-outline', run: () => navigation.navigate('CourseForm', { course }) },
+        ]}/>
+        {manage && <View style={{ marginBottom: 14 }}>
+          <Action label={(reported ? 'Confirmer ' : 'Enregistrer ') + title} disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />
+        </View>}
+        {/* Tabs */}
+        <View style={{marginBottom:16,marginHorizontal:0}}>
+          <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
+            options={(['details', 'suivi', 'colis', 'paiement'] as const).filter(tab => tab === 'details' || tab === 'suivi' || (tab === 'colis' ? (origin || (destination && course.statut_enum === 'termine')) : !driver)).map(tab=>({value:tab,label:tab === 'details' ? 'Détails' : tab === 'suivi' ? 'Suivi et GPS' : tab === 'colis' ? 'Colis' : 'Paiement'}))}/>
         </View>
-        {origin && course.type_course !== 'colis' && <Action label="Passagers et billets" onPress={() => navigation.navigate('Tickets', { courseId })} />}
-        {origin && waiting && !reported && can(role, 'CourseForm') &&
-          <Action label="Modifier la course" onPress={() => navigation.navigate('CourseForm', { course })} />}
-        {manage &&
-          <Action label={(reported ? 'Confirmer ' : 'Enregistrer ') + title} disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />}
-        {/* Assignation Cards */}
-        <View style={styles.assignSection}>
+
+        {activeTab === 'details' && <View style={styles.assignSection}>
           <TouchableOpacity
             style={[styles.assignCard, { backgroundColor: theme.surface }]}
             disabled={!origin || !waiting || !!reported}
@@ -275,7 +273,7 @@ const CourseDetailScreen = () => {
                 </Text>
               </View>
             </View>
-            <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMuted} />
+            {origin && waiting && !reported && <MaterialCommunityIcons name="chevron-right" size={16} color={theme.textMuted} />}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -292,17 +290,20 @@ const CourseDetailScreen = () => {
                 </Text>
               </View>
             </View>
-            <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMuted} />
+            {origin && waiting && !reported && <MaterialCommunityIcons name="chevron-right" size={16} color={theme.textMuted} />}
           </TouchableOpacity>
+        </View>}
+        <View style={[styles.headerCard, { backgroundColor: theme.surface, gap: 8, display: activeTab === "suivi" ? "flex" : "none" }]}>
+          <Text style={{ color: theme.text, fontWeight: 'bold' }}>{course.origine?.nom ?? course.AdresseDepart} → {course.destination?.nom ?? course.AdresseArrive}</Text>
+          {([['Départ', course.depart_signale_le, course.depart_confirme_le], ['Arrivée', course.arrivee_signale_le, course.arrivee_confirme_le]] as const)
+            .map(([name, sent, confirmed]) => <Text key={name} style={{ color: theme.text }}>{name}
+              {sent ? ' · Signalement du chauffeur ' + stamp(sent) : ''}
+              {confirmed ? ' · Confirmation ' + stamp(confirmed) : sent && live ? ' · En attente de confirmation' : ' · Non renseigné'}</Text>)}
+          {role !== 'dispatcher' && course.statut_enum !== 'en_attente' &&
+            <Tracking key={course.Idcource} trip={course} driver={driver} />}
+          <RouteGuide trip={course} driver={driver} />
         </View>
 
-        {/* Tabs */}
-        <View style={{marginBottom:16,marginHorizontal:0}}>
-          <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
-            options={(['details', 'colis', 'paiement'] as const).filter(tab => tab === 'details' || (tab === 'colis' ? (origin || (destination && course.statut_enum === 'termine')) : !driver)).map(tab=>({value:tab,label:tab === 'details' ? 'Détails' : tab === 'colis' ? 'Colis' : 'Paiement'}))}/>
-        </View>
-
-        {/* Tab Content */}
         {activeTab === 'details' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Informations client</Text>
@@ -534,10 +535,10 @@ const styles = StyleSheet.create({
   quickStat: { alignItems: 'center' },
   quickStatValue: { fontSize: 14, fontWeight: '600', marginTop: 4 },
   quickStatLabel: { fontSize: 11, marginTop: 2 },
-  assignSection: { gap: 10, marginBottom: 16 },
-  assignCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 12, elevation: 1 },
-  assignLeft: { flexDirection: 'row', alignItems: 'center' },
-  assignInfo: { marginLeft: 12 },
+  assignSection: { flexDirection: "row", gap: 10, marginBottom: 16 },
+  assignCard: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, borderRadius: 12, elevation: 1 },
+  assignLeft: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  assignInfo: { flexShrink: 1, marginLeft: 12 },
   assignLabel: { fontSize: 12, marginBottom: 2 },
   assignValue: { fontSize: 14, fontWeight: '600' },
   tabBar: { flexDirection: 'row', marginBottom: 16, borderRadius: 12, overflow: 'hidden' },

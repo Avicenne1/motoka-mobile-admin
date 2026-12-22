@@ -1,3 +1,4 @@
+import { CourseHistory } from '../../components/History';
 import { ContactActions } from '../../components/DetailSummary';
 import ChoiceRow from '../../components/ChoiceRow';
 import Payroll from './Payroll';
@@ -70,11 +71,7 @@ const ChauffeurDetailScreen = () => {
   });
 
 
-  const { data: courses, isLoading: coursesLoading, error: coursesError } = useQuery({
-    queryKey: ['chauffeur-courses', chauffeurId], refetchInterval: 30000,
-    queryFn: () => chauffeursApi.getCourses(chauffeurId),
-    enabled: activeTab === 'courses',
-  });
+
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutChauffeurEnum }) =>
@@ -233,7 +230,7 @@ const ChauffeurDetailScreen = () => {
         </View>
 
         {/* Actions */}
-        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+        {activeTab === 'profil' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             <MaterialCommunityIcons name="cog" size={18} color={theme.primary} /> Actions
           </Text>
@@ -253,7 +250,7 @@ const ChauffeurDetailScreen = () => {
               <Text style={[styles.actionLabel, { color: theme.error }]}>Supprimer</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </View>}
 
         {/* Tab Content */}
         {activeTab === 'profil' && (
@@ -270,43 +267,9 @@ const ChauffeurDetailScreen = () => {
           </View>
         )}
 
-        {activeTab === 'courses' && (
-          <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique des courses</Text>
-            {coursesLoading ? <ActivityIndicator /> : coursesError ? <Text style={{ color: theme.error }}>{coursesError.message}</Text> : courses && courses.length > 0 ? (
-              courses.map((course) => (
-                <View key={course.Idcource}
-                  style={[styles.courseItem, { borderBottomColor: theme.border }]}
-                  >
-                  <View style={styles.courseHeader}>
-                    <View style={[styles.courseIcon, { backgroundColor: theme.primary + '20' }]}>
-                      <MaterialCommunityIcons name="map-marker-path" size={16} color={theme.primary} />
-                    </View>
-                    <View style={styles.courseInfo}>
-                      <Text style={[styles.courseName, { color: theme.text }]} numberOfLines={1}>{course.nomCourse}</Text>
-                      <Text style={[styles.courseDate, { color: theme.textMuted }]}>
-                        {new Date(course.created_at).toLocaleDateString('fr-FR')}
-                      </Text>
-                    </View>
-                    <Text style={[styles.coursePrice, { color: theme.success }]}>
-                      {course.PrixReel?.toLocaleString() || 'N/A'} FC
-                    </Text>
-                  </View>
-                  <View style={styles.courseStatus}>
-                    <View style={[styles.statusDot, { backgroundColor: 
-                      course.statut_enum === 'termine' ? theme.success : 
-                      course.statut_enum === 'en_cours' ? theme.info : theme.warning 
-                    }]} />
-                    <Text style={[styles.courseStatusText, { color: theme.textSecondary }]}>{course.statut_enum}</Text>
-                  </View>
-                </View>
-              ))
-            ) : (
-              <Text style={[styles.emptyTabText, { color: theme.textMuted }]}>Aucune course enregistrée</Text>
-            )}
-          </View>
-        )}
-
+        {activeTab === 'courses' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <CourseHistory url={'/admin/chauffeurs/' + chauffeurId + '/courses'} group="chauffeur-courses"/>
+        </View>}
         {activeTab === 'salaires' && <Payroll accountId={chauffeurId} employee={profil?.type_contrat === 'salarie'} />}
       </ScrollView>
 
@@ -361,7 +324,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollView: { flex: 1 },
   headerCard: { padding: 16, borderRadius: 22, margin: 16, marginBottom: 16, elevation: 2 },
-  headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  headerTop: { flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   avatarText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
   headerInfo: { flex: 1 },
@@ -373,8 +336,8 @@ const styles = StyleSheet.create({
   statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
   statusDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
   statusText: { fontSize: 12, fontWeight: '600' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  kpiCard: { width: '48%', padding: 12, borderRadius: 12, marginBottom: 10, alignItems: 'center' },
+  kpiGrid: { marginTop: 16, rowGap: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  kpiCard: { width: '48%', padding: 12, borderRadius: 12, alignItems: 'center' },
   kpiIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
   kpiValue: { fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
   kpiLabel: { fontSize: 11 },

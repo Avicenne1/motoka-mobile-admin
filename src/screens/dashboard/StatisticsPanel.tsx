@@ -23,7 +23,7 @@ function Choices({ values, selected, change }: {
   </View>;
 }
 
-function Chart({ data }: { data: Statistics }) {
+export function Chart({ data }: { data: Statistics }) {
   const theme = useThemeColors();
   const bars = periods(data.serie);
   const [index, select] = useState<number>();
@@ -35,7 +35,7 @@ function Chart({ data }: { data: Statistics }) {
   return <>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
       <Text style={{ color: theme.success }}>● Recettes</Text>
-      <Text style={{ color: theme.warning }}>● Dépenses</Text>
+      <Text style={{ color: theme.error }}>● Dépenses</Text>
     </View>
     <View style={{ flexDirection: 'row', gap: 2 }}>
       {bars.map((bar, i) => <Pressable key={bar.from} accessibilityRole="button" accessibilityState={{ selected: i === active }}
@@ -44,7 +44,7 @@ function Chart({ data }: { data: Statistics }) {
         <View style={{ flexDirection: 'row', height: 112, alignItems: 'flex-end', justifyContent: 'center', gap: 2,
           borderBottomWidth: 1, borderColor: theme.border }}>
           {[bar.income, bar.costs].map((n, j) => <View key={j} style={{ width: '32%', borderTopLeftRadius: 4,
-            borderTopRightRadius: 4, backgroundColor: j ? theme.warning : theme.success, height: n ? Math.max(2, n / max * 104) : 0 }} />)}
+            borderTopRightRadius: 4, backgroundColor: j ? theme.error : theme.success, height: n ? Math.max(2, n / max * 104) : 0 }} />)}
         </View>
         <Text style={{ color: i === active ? theme.primary : theme.textSecondary, textAlign: 'center', fontSize: 11, paddingVertical: 5 }}>{bar.from.slice(-2)}</Text>
       </Pressable>)}

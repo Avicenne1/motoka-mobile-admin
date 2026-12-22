@@ -1,3 +1,5 @@
+import History, { historyPage } from '../../components/History';
+import ChoiceRow from '../../components/ChoiceRow';
 import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
@@ -57,14 +59,16 @@ export default function Payroll({ accountId, employee }: { accountId?: number; e
   const now = localDate();
   const [month, setMonth] = useState(String(now.getUTCMonth() + 1));
   const [year, setYear] = useState(String(now.getUTCFullYear()));
+  const url = accountId ? '/admin/chauffeurs/' + accountId + '/salaires' : '/chauffeur/salaires';
+  const periode = year + '-' + month.padStart(2, '0');
   const query = useQuery({
-    queryKey: ['chauffeur-salaires', accountId ?? 'mine'],
-    queryFn: () => accountId ? chauffeursApi.getSalaires(accountId) : chauffeursApi.mySalaries(),
+    queryKey: ['chauffeur-salaires', accountId, periode],
+    queryFn: () => historyPage<SalaireChauffeur>(url, { periode }),
+    enabled: !!accountId && !!employee,
   });
-  if (query.isLoading) return <ActivityIndicator />;
-  if (query.isError) return <Action label="Recharger les salaires" onPress={() => query.refetch()} />;
-  const rows = query.data ?? [];
-  const selected = rows.find(s => Number(s.Mois) === +month && Number(s.Annee) === +year);
+  const [filter, setFilter] = useState('');
+
+  const selected = query.data?.data[0];
   const text = { color: theme.text };
   const card = [styles.card, { backgroundColor: theme.surface, gap: 10 }];
   return <View style={{ gap: 12, padding: 16 }}>
@@ -72,21 +76,24 @@ export default function Payroll({ accountId, employee }: { accountId?: number; e
       <Text style={[styles.heading, text]}>Paie mensuelle</Text>
       <DateField label="Période de paie" mode="month" required value={year + '-' + month.padStart(2,'0')}
         onSelect={value => { setYear(value.slice(0,4)); setMonth(String(Number(value.slice(5)))); }} />
-      {/^[0-9]{4}$/.test(year) && <Editor key={[accountId, month, year, selected?.revision].join('-')}
+      {query.isLoading ? <ActivityIndicator/> : query.isError ? <Action label="Recharger les salaires" onPress={() => query.refetch()}/> :
+        /^[0-9]{4}$/.test(year) && <Editor key={[accountId, month, year, selected?.revision].join('-')}
         id={accountId} month={+month} year={+year} slip={selected} />}
     </View>}
-    <Text style={[styles.heading, text]}>Historique des salaires</Text>
-    {!rows.length && <Text style={text}>Aucun salaire enregistré</Text>}
-    {rows.map(s => <View key={s.IdSalaireChauffeur} style={card}>
+    {accountId && <ChoiceRow label="Versement" selected={filter} select={setFilter} options={[
+      { value: '', label: 'Tous' }, { value: 'pending', label: 'En attente' }, { value: 'paid', label: 'Payés' },
+    ]}/>}
+    <History<SalaireChauffeur> title="Historique des salaires" url={url} group="chauffeur-salaires"
+      params={{ etat: filter }} identify={s => s.IdSalaireChauffeur} render={s => <View key={s.IdSalaireChauffeur} style={card}>
       <Text style={[styles.heading, text]}>{s.Mois}/{s.Annee} · {money(s.Montant_total)}</Text>
       <Text style={text}>Base {money(s.Montant_base)} · Commission {money(s.Commission)}</Text>
       <Text style={text}>{s.nbre_courses} courses · Part agence {money(s.revenu_course)}</Text>
       <Text style={text}>Primes {money(s.Primes)} · Déductions {money(s.Deduction)}</Text>
-      <Text style={text}>{s.Statut_Salaire_ENUM === 'paye' ? 'Payé' : 'En attente'}
+      <Text style={{ color: s.Statut_Salaire_ENUM === 'paye' ? theme.success : theme.warning, fontWeight: '700' }}>{s.Statut_Salaire_ENUM === 'paye' ? 'Payé' : 'En attente'}
         {s.Date_paiement && ' le ' + new Date(s.Date_paiement).toLocaleDateString('fr-FR')}
         {s.mode_paiement && ' · ' + modes[s.mode_paiement]}
         {accountId && s.depense && ' · Dépense n° ' + s.depense.IdDepense}</Text>
-    </View>)}
+    </View>}/>
   </View>;
 }
 

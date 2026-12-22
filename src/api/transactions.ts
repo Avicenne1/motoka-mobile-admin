@@ -3,6 +3,7 @@ import { apiClient } from './client';
 import type { TransactionFinance, PaginatedResponse, ModePaiementEnum, TypeTransactionEnum } from '../types/models';
 
 export interface FinanceFilters {
+  q?: string;
   Idagence?: number;
   Idsuccursale?: number;
   du?: string;

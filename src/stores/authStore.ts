@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import type { User, RoleEnum } from '../types/models';
-import { authApi } from '../api/auth';
+import { authApi, type AgencyRegistration } from '../api/auth';
 import { apiClient, setBearer } from '../api/client';
 import { clearAuthData, getAuthToken, saveAuthToken } from '../utils/tokenManager';
 import { handleApiError } from '../utils/apiError';
@@ -15,6 +15,7 @@ interface AuthState {
   restoring: boolean;
   restoreError: string | null;
   error: string | null;
+  register: (data: AgencyRegistration) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   clearSession: () => Promise<void>;
@@ -28,14 +29,12 @@ function session(user: User, token: string) {
   return { user, role: user.role_enum, token, isAuthenticated: true };
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
-  ...empty, isLoading: false, restoring: true, restoreError: null,
-  clearError: () => set({ error: null }),
-  login: async (email, password) => {
+export const useAuthStore = create<AuthState>((set, get) => {
+  const authenticate = async (request: () => Promise<{ user: User; token: string }>) => {
     if (get().isLoading) return;
     set({ isLoading: true, error: null });
     try {
-      const { user, token } = await authApi.login({ email, password });
+      const { user, token } = await request();
       const account = session(user, token);
       await saveAuthToken(token);
       setBearer(token);
@@ -46,50 +45,56 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } finally {
       set({ isLoading: false });
     }
-  },
-  restoreSession: async () => {
-    if (get().isLoading) return;
-    set({ restoring: true, isLoading: true, restoreError: null });
-    try {
-      const token = await getAuthToken();
-      if (!token) return;
-      const account = session(await authApi.me(token), token);
-      setBearer(token);
-      set(account);
-    } catch (error) {
-      if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
-        await get().clearSession();
-      } else {
-        set({ restoreError: handleApiError(error) });
+  };
+  return {
+    ...empty, isLoading: false, restoring: true, restoreError: null,
+    clearError: () => set({ error: null }),
+    login: (email, password) => authenticate(() => authApi.login({ email, password })),
+    register: data => authenticate(() => authApi.register(data)),
+    restoreSession: async () => {
+      if (get().isLoading) return;
+      set({ restoring: true, isLoading: true, restoreError: null });
+      try {
+        const token = await getAuthToken();
+        if (!token) return;
+        const account = session(await authApi.me(token), token);
+        setBearer(token);
+        set(account);
+      } catch (error) {
+        if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+          await get().clearSession();
+        } else {
+          set({ restoreError: handleApiError(error) });
+        }
+      } finally {
+        set({ restoring: false, isLoading: false });
       }
-    } finally {
-      set({ restoring: false, isLoading: false });
-    }
-  },
-  clearSession: async () => {
-    setBearer(null);
-    set({ ...empty, restoreError: null, isLoading: true });
-    try {
-      await clearAuthData();
-      await import('../api/background').then(m => m.stopBackground()).catch(() => {});
-    } catch {
-      set({ error: 'Impossible de supprimer la session enregistrée.' });
-    } finally {
-      set({ isLoading: false });
-    }
-  },
-  logout: async () => {
-    if (get().isLoading) return;
-    set({ isLoading: true });
-    try {
-      await authApi.logout();
-    } catch {
-      // La déconnexion locale reste possible hors connexion.
-    } finally {
-      await get().clearSession();
-    }
-  },
-}));
+    },
+    clearSession: async () => {
+      setBearer(null);
+      set({ ...empty, restoreError: null, isLoading: true });
+      try {
+        await clearAuthData();
+        await import('../api/background').then(m => m.stopBackground()).catch(() => {});
+      } catch {
+        set({ error: 'Impossible de supprimer la session enregistrée.' });
+      } finally {
+        set({ isLoading: false });
+      }
+    },
+    logout: async () => {
+      if (get().isLoading) return;
+      set({ isLoading: true });
+      try {
+        await authApi.logout();
+      } catch {
+        // La déconnexion locale reste possible hors connexion.
+      } finally {
+        await get().clearSession();
+      }
+    },
+  };
+});
 
 apiClient.interceptors.response.use(undefined, async error => {
   const { token, clearSession } = useAuthStore.getState();

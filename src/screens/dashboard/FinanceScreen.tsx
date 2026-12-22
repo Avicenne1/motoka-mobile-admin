@@ -1,3 +1,9 @@
+import { BalanceCard, Trend } from './FinanceOverview';
+import { SearchBar } from '../../components/ListHeader';
+import { journalDay } from './financeDisplay';
+import { pretty } from '../../components/forms/calendar';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import ChoiceRow from '../../components/ChoiceRow';
 import ProfitPanel from './ProfitPanel';
 import { DocumentActions, AgencyLogo } from '../../components/DocumentActions';
@@ -23,11 +29,16 @@ const categories = {
   course: 'Course', colis: 'Colis', abonnements: 'Abonnement', autre: 'Autre',
   carburant: 'Carburant', salaire: 'Salaire', maintenance: 'Maintenance', assurance: 'Assurance', taxe: 'Taxe',
 };
+const symbols:Record<string,React.ComponentProps<typeof Icon>['name']> = {
+  carburant:'gas-station',peage:'road-variant',stationnement:'parking',mission:'briefcase-outline',
+  reparation:'wrench',salaire:'account-cash',maintenance:'tools',assurance:'shield-check-outline',
+  taxe:'bank',course:'bus',colis:'package-variant',abonnements:'calendar-check',autre:'cash',
+};
 const modes = { especes: 'Espèces', carte_bancaire: 'Carte bancaire', m_pesa: 'M-Pesa', orange_money: 'Orange Money', airtel_money: 'Airtel Money' };
 const currencies = ['CDF', 'USD'].map(value => ({ value, label: value }));
 const day = () => new Date(Date.now() + 7200000).toISOString().slice(0, 10);
 const money = (n: number | string) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
-const localDate = (date: string) => new Date(new Date(date).getTime() + 7200000).toISOString().slice(0, 10);
+const localDate = journalDay;
 const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
   Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 type Entry = TransactionFinance | Depense;
@@ -37,8 +48,7 @@ function Balance({ values }: { values: Report }) {
   const theme = useThemeColors();
   if (!Object.keys(values).length) return <Text style={{ color: theme.textSecondary }}>Aucune écriture active pour cette sélection.</Text>;
   return <>{Object.entries(values).map(([currency, row]) =>
-    <View key={currency} style={[styles.card, { backgroundColor: theme.surface }]}>
-      <Text style={[styles.heading, { color: theme.text }]}>Solde · {money(row.solde)} {currency}</Text>
+    <BalanceCard key={currency} row={row} currency={currency}>
       {(['recettes', 'depenses'] as const).map(key => <View key={key} style={{ gap: 5, marginTop: 8 }}>
         <Text style={{ fontWeight: '700', color: key === 'recettes' ? theme.success : theme.error }}>
           {key === 'recettes' ? 'Recettes' : 'Dépenses'} · {money(row[key])} {currency}
@@ -48,12 +58,12 @@ function Balance({ values }: { values: Report }) {
         </Text>)}
       </View>)}
       <Text style={{ color: theme.textSecondary }}>Commissions incluses dans les recettes · {money(row.commissions)} {currency}</Text>
-      {!!row.agences?.length && <Text style={{ color: theme.text, fontWeight: '700', marginTop: 8 }}>Caisse par agence</Text>}
+      {!!row.agences?.length && <Text style={{ color: theme.text, fontWeight: '700', marginTop: 8 }}>Résultat par agence</Text>}
       {row.agences?.map(a => <View key={a.Idagence} style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: theme.border }}>
         <Text style={{ color: theme.text }}>{a.nom} · {money(a.solde)} {currency}</Text>
         <Text style={{ color: theme.textSecondary }}>Recettes {money(a.recettes)} · Dépenses {money(a.depenses)}</Text>
       </View>)}
-    </View>)}
+    </BalanceCard>)}
     <Text style={{ color: theme.textSecondary }}>Le solde correspond aux recettes moins les dépenses sur la période, tous moyens de paiement confondus. Les écritures annulées sont exclues.</Text>
   </>;
 }
@@ -67,18 +77,26 @@ function EntryCard({ item, manage }: { item: Entry; manage: boolean }) {
   const cancel = useMutation({
     mutationFn: () => expense ? depensesApi.cancel(item.IdDepense, reason.trim()) :
       transactionsApi.cancel(item.IdTransactionFinance, reason.trim()),
-    onSuccess: () => { setOpen(false); void client.invalidateQueries({ queryKey: ['finance'] }); },
+    onSuccess: () => { setOpen(false); void client.invalidateQueries({queryKey:['cashDay']}); void client.invalidateQueries({ queryKey: ['finance'] }); },
     onError: e => Alert.alert('Annulation impossible', e.message),
   });
   const title = expense ? item.Libelle : item.description || item.course?.nomCourse || 'Recette';
   const category = expense ? item.typeDepense_ENUM : item.Type_Transaction_Enum;
   const color = theme.textSecondary;
   return <View style={[styles.card, { backgroundColor: theme.surface }]}>
-    <Text style={[styles.heading, { color: theme.text }]}>{title}</Text>
-    <Text style={{ color: item.annule_le ? color : expense ? theme.error : theme.success, fontWeight: '700' }}>
-      {money(expense ? item.Montant : item.montant)} {item.devise} · {categories[category] ?? category}
-    </Text>
-    <Text style={{ color }}>{[localDate(expense ? item.Date_Depense : item.Date_Paiement), item.agence?.nom, item.succursale?.nom].filter(Boolean).join(' · ')}</Text>
+    <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
+      <View style={{borderRadius:14,padding:11,backgroundColor:theme.background}}>
+        <Icon name={symbols[expense ? item.poste || category : category] ?? 'cash'} size={23} color={item.annule_le?color:expense?theme.error:theme.success}/>
+      </View>
+      <View style={{flex:1,gap:4}}>
+        <Text style={[styles.heading,{color:theme.text}]}>{title}</Text>
+        <Text style={{color:item.annule_le?color:expense?theme.error:theme.success,fontWeight:'700',fontSize:17,
+          textDecorationLine:item.annule_le?'line-through':'none'}}>
+          {expense?'−':'+'}{money(expense ? item.Montant : item.montant)} {item.devise}
+        </Text>
+      </View>
+    </View>
+    <Text style={{ color }}>{[categories[category] ?? category, item.agence?.nom, item.succursale?.nom].filter(Boolean).join(' · ')}</Text>
     <Text style={{ color }}>{item.mode_paiement_Enum ? modes[item.mode_paiement_Enum] : 'Mode non renseigné'}
       {expense && item.Idcource ? ' · Course n° ' + item.Idcource : ''}
       {expense && item.Idvehicule ? ' · Véhicule n° ' + item.Idvehicule : ''}
@@ -113,13 +131,23 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
   const [currency, setCurrency] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [filters, setFilters] = useState<FinanceFilters>({});
-  const report = useQuery({ queryKey: ['finance', 'report', 'agencies', filters], queryFn: () => transactionsApi.report(filters), enabled: tab === 'Bilan' });
+  const focused = useIsFocused();
+  const [search,find] = useState('');
+  const [term,setTerm] = useState('');
+  React.useEffect(()=>{
+    const timer=setTimeout(()=>setTerm(search.trim()),300);
+    return ()=>clearTimeout(timer);
+  },[search]);
+  const journal = {...filters,q:term || undefined};
+  const report = useQuery({ queryKey: ['finance', 'report', 'agencies', filters], queryFn: () => transactionsApi.report(filters), enabled: focused && tab === 'Bilan', refetchInterval:focused?60000:false });
   const ledger = useInfiniteQuery({
-    queryKey: ['finance', tab, filters], enabled: tab !== 'Bilan', initialPageParam: 1,
+    queryKey: ['finance', tab, journal], enabled: focused && tab !== 'Bilan', initialPageParam: 1,
     queryFn: async ({ pageParam }): Promise<PaginatedResponse<Entry>> => tab === 'Recettes'
-      ? transactionsApi.getAll(pageParam, filters) : depensesApi.getAll(pageParam, filters),
+      ? transactionsApi.getAll(pageParam, journal) : depensesApi.getAll(pageParam, journal),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
+  const entries = tab === 'Bilan' ? [] : ledger.data?.pages.flatMap(p=>p.data) ?? [];
+  const entryDate = (row:Entry)=>journalDay('IdDepense' in row ? row.Date_Depense : row.Date_Paiement);
   const query = tab === 'Bilan' ? report : ledger;
   const create = (expense: boolean) => navigation.navigate('FinanceForm', { expense, agency: filters.Idagence, branch: filters.Idsuccursale, devise: filters.devise });
   if (expanded) return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
@@ -139,45 +167,61 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
         du: du || undefined, au: au || undefined, devise: currency || undefined });
       setExpanded(false);
     }} />
+    <TouchableOpacity accessibilityRole="button" onPress={()=>{
+      setAgency(String(filters.Idagence ?? (role==='superAdmin'?'':user?.Idagence ?? '')));
+      setBranch(String(filters.Idsuccursale ?? user?.Idsuccursale ?? ''));
+      setCurrency(filters.devise ?? '');setStart(filters.du ?? '');setEnd(filters.au ?? '');setExpanded(false);
+    }} style={{padding:12}}><Text style={{color:theme.text,textAlign:'center'}}>Annuler</Text></TouchableOpacity>
     <Action label="Réinitialiser" onPress={() => {
       setStart(''); setEnd(''); setCurrency(''); setAgency(role === 'superAdmin' ? '' : String(user?.Idagence ?? ''));
-      setBranch(String(user?.Idsuccursale ?? '')); setFilters({}); setExpanded(false);
+      setBranch(String(user?.Idsuccursale ?? '')); setFilters({}); find(''); setTerm(''); setExpanded(false);
     }} />
   </ScrollView>;
   return <FlatList style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
-    data={tab === 'Bilan' ? [] : ledger.data?.pages.flatMap(p => p.data) ?? []}
+    data={entries} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
     refreshing={query.isRefetching} onRefresh={() => query.refetch()}
     keyExtractor={item => 'IdDepense' in item ? 'd' + item.IdDepense : 'r' + item.IdTransactionFinance}
-    onEndReached={() => { if (tab !== 'Bilan' && ledger.hasNextPage && !ledger.isFetching) void ledger.fetchNextPage(); }}
-    renderItem={({ item }) => <EntryCard item={item} manage={manage} />}
+    onEndReached={() => { if (tab !== 'Bilan' && ledger.hasNextPage && !ledger.isFetching && !ledger.error) void ledger.fetchNextPage(); }}
+    renderItem={({item,index})=><View style={{gap:10}}>
+      {(!index || entryDate(entries[index-1])!==entryDate(item)) && <Text style={{color:theme.textSecondary,fontWeight:'700'}}>{pretty(entryDate(item))}</Text>}
+      <EntryCard item={item} manage={manage}/>
+    </View>}
     ListHeaderComponent={<View style={{ gap: 12 }}>
-      <Action label="Caisse journalière" onPress={() => navigation.navigate('CashDay')} />
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {(['Bilan', 'Recettes', 'Dépenses'] as const).map(label => <TouchableOpacity key={label} onPress={() => setTab(label)}
-          style={{ flex: 1, paddingVertical: 13, borderRadius: 12, backgroundColor: tab === label ? theme.primary : theme.surface }}>
-          <Text style={{ color: tab === label ? 'white' : theme.text, textAlign: 'center', fontWeight: '600' }}>{label}</Text>
-        </TouchableOpacity>)}
+      <ChoiceRow label="Journal" selected={tab} select={v=>{setTab(v);find('');setTerm('');}}
+        options={(['Bilan','Recettes','Dépenses'] as const).map(value=>({value,label:value}))}/>
+      {tab!=='Bilan' && <SearchBar value={search} change={find} hint={tab==='Recettes'?'Libellé, référence ou course':'Libellé ou course'}/>}
+      <View style={{flexDirection:'row',gap:10}}>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>setExpanded(true)}
+          style={[styles.card,{flex:1,backgroundColor:theme.surface,padding:12}]}>
+          <Text style={{color:theme.text,fontWeight:'700'}}><Icon name="tune-variant" size={18} color={theme.primary}/> Filtres · {filters.devise || 'CDF / USD'}</Text>
+          <Text style={{color:theme.textSecondary}}>{!filters.du&&!filters.au?'Tout l’historique':
+            (filters.du?pretty(filters.du):'Début')+' → '+(filters.au?pretty(filters.au):'Aujourd’hui')}</Text>
+          <Text style={{color:theme.textSecondary}}>{filters.Idagence?'Agence n° '+filters.Idagence:role==='superAdmin'?'Toutes les agences':'Mon agence'}
+            {filters.Idsuccursale?' · Succursale n° '+filters.Idsuccursale:role==='adminSuccursale'?' · Ma succursale':''}</Text>
+        </TouchableOpacity>
+        {can(role,'CashDay') && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Caisse journalière"
+          onPress={()=>navigation.navigate('CashDay',{agency:filters.Idagence,branch:filters.Idsuccursale,devise:filters.devise})}
+          style={[styles.card,{backgroundColor:theme.surface,alignItems:'center',justifyContent:'center',paddingHorizontal:20}]}>
+          <Icon name="cash-register" size={24} color={theme.primary}/>
+          <Text style={{color:theme.text,fontWeight:'700'}}>Caisse</Text>
+        </TouchableOpacity>}
       </View>
-      <TouchableOpacity onPress={() => setExpanded(true)} style={[styles.card, { backgroundColor: theme.surface }]}>
-        <Text style={{ color: theme.primary }}>Filtres · {filters.devise || 'Toutes les devises'}</Text>
-        <Text style={{ color: theme.text }}>{filters.du || 'Début'} → {filters.au || 'Aujourd’hui'}</Text>
-        <Text style={{ color: theme.textSecondary }}>{filters.Idagence ? 'Agence n° ' + filters.Idagence : role === 'superAdmin' ? 'Toutes les agences' : 'Mon agence'}
-          {filters.Idsuccursale ? ' · Succursale n° ' + filters.Idsuccursale : ''}</Text>
-      </TouchableOpacity>
+      {tab==='Bilan' && report.data && !report.error && <Balance values={report.data}/>}
       {manage && <View style={{ flexDirection: 'row', gap: 8 }}>
         {tab !== 'Dépenses' && <View style={{ flex: 1 }}><Action label="+ Recette" onPress={() => create(false)} /></View>}
         {tab !== 'Recettes' && <View style={{ flex: 1 }}><Action label="+ Dépense" onPress={() => create(true)} /></View>}
       </View>}
       {query.error && <Text style={{ color: theme.error }} onPress={() => query.refetch()}>{query.error.message} · Réessayer</Text>}
       {query.isLoading && <ActivityIndicator />}
+      {tab==='Bilan' && report.data && !report.error && <Trend filters={filters}/>}
       {tab === 'Bilan' && report.data && !report.error && <View style={[styles.card, { backgroundColor: theme.surface }]}>
         <Text style={[styles.heading, { color: theme.text }]}>Rapport financier</Text>
         <DocumentActions type="finances" params={filters} />
         {role === 'adminAgence' && !!user?.Idagence && <AgencyLogo id={user.Idagence} />}
         {role === 'superAdmin' && !!filters.Idagence && <AgencyLogo id={filters.Idagence} />}
       </View>}
-      {tab === 'Bilan' && report.data && <ProfitPanel filters={filters} />}
-      {tab === 'Bilan' && report.data && <Balance values={report.data} />}
+      {tab === 'Bilan' && report.data && !report.error && <ProfitPanel filters={filters} />}
+
     </View>}
     ListEmptyComponent={tab !== 'Bilan' && !query.isLoading && !query.error ? <Text style={{ color: theme.text }}>Aucune écriture</Text> : null} />;
 }
@@ -242,19 +286,22 @@ export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreSt
       <FormField label="Libellé" required value={label} maxLength={expense ? 50 : 255} onChangeText={setLabel} />
       <SelectField label="Catégorie" value={type} onSelect={setType}
         options={(expense ? ['carburant', 'peage', 'stationnement', 'mission', 'reparation', 'salaire', 'maintenance', 'assurance', 'taxe', 'autre'].filter(t => role !== 'chauffeur' || t !== 'salaire') : ['autre', 'abonnements', 'course', 'colis'])
-          .map(value => ({ value, label: categories[value as keyof typeof categories] }))} />
+          .map(value => ({ value, icon:symbols[value], label: categories[value as keyof typeof categories] }))} />
       {expense && type === 'carburant' && <FormField label="Volume acheté (litres)" keyboardType="decimal-pad"
         value={litres} onChangeText={setLitres} error={validVolume ? undefined : 'Volume positif avec deux décimales maximum.'} />}
-      <FormField label="Montant" required value={amount} onChangeText={v => setAmount(v.replace(',', '.'))} keyboardType="decimal-pad"
+      <FormField label={'Montant en '+currency} required value={amount} onChangeText={v => setAmount(v.replace(',', '.'))} keyboardType="decimal-pad"
         error={amount && !valid ? 'Montant positif avec deux décimales maximum.' : undefined} />
-      <SelectField label="Devise" value={currency} onSelect={setCurrency} options={currencies} />
+      <ChoiceRow label="Devise" selected={currency} select={setCurrency} options={currencies} />
       {expense && type === 'salaire' && <Text style={{ color: theme.text }}>Les paiements enregistrés dans la fiche chauffeur sont déjà comptabilisés.</Text>}
       <SelectField label="Paiement" value={mode} onSelect={setMode} options={Object.entries(modes).map(([value, label]) => ({ value, label }))} />
       {!expense && <FormField label="Référence de paiement" value={reference} maxLength={50} onChangeText={setReference} />}
       <DateField label="Date" required today={day()} max={day()} value={date} onSelect={setDate}
         error={!validDate(date) || date > day() ? 'Indiquez une date valide au plus tard aujourd’hui.' : undefined} />
     </View>
-    <Action label="Enregistrer" disabled={save.isPending || missingTrip || !validVolume || !agency || !label.trim() || !valid || !validDate(date) || date > day()}
+    {(!agency || !label.trim() || !valid) && <Text style={{color:theme.textSecondary}}>
+      {!agency?'Choisissez une agence.':!label.trim()?'Renseignez le libellé.':'Saisissez un montant supérieur à zéro.'}
+    </Text>}
+    <Action label={save.isPending?'Enregistrement…':'Enregistrer'} disabled={save.isPending || missingTrip || !validVolume || !agency || !label.trim() || !valid || !validDate(date) || date > day()}
       onPress={() => Alert.alert(expense ? 'Enregistrer cette dépense ?' : 'Enregistrer cette recette ?', label + ' · ' + amount + ' ' + currency,
         [{ text: 'Retour' }, { text: 'Confirmer', onPress: () => save.mutate() }])} />
   </ScrollView>;

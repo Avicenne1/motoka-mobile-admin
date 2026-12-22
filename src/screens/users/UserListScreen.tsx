@@ -7,7 +7,9 @@ import type { MoreStackParamList } from '../../navigation/AppNavigator';
 import { usersApi, roleNames } from '../../api/users';
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeColors } from '../../stores/themeStore';
-import SelectField from '../../components/forms/SelectField';
+import ChoiceRow from '../../components/ChoiceRow';
+import AccountIdentity from './AccountIdentity';
+import { visibleRole } from './accounts';
 import { Action, ScopeFields, styles } from './shared';
 
 export default function UserListScreen({ navigation }: NativeStackScreenProps<MoreStackParamList, 'Users'>) {
@@ -27,11 +29,11 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
   const filters = { q, Idagence: Number(agency) || undefined, Idsuccursale: Number(branch) || undefined,
     role_enum: job || undefined, est_actif: active === '' ? undefined : Number(active) };
   const list = useInfiniteQuery({
-    queryKey: ['users', 'list', filters], initialPageParam: 1,
+    queryKey: ['users', 'list', user?.id, role, filters], initialPageParam: 1,
     queryFn: ({ pageParam }) => usersApi.list(pageParam, filters),
     getNextPageParam: p => p.current_page < p.last_page ? p.current_page + 1 : undefined,
   });
-  const count = [job, active, branch, role === 'superAdmin' && agency].filter(Boolean).length;
+  const count = [search, job, active, branch, role === 'superAdmin' && agency].filter(Boolean).length;
   return <FlatList style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
     keyboardShouldPersistTaps="handled" data={list.data?.pages.flatMap(p => p.data) ?? []}
     keyExtractor={item => String(item.id)} refreshing={list.isRefetching} onRefresh={list.refetch}
@@ -39,16 +41,21 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
     ListHeaderComponent={<View style={{ gap: 12 }}>
       <Action label="Créer un utilisateur" onPress={() => navigation.navigate('UserForm')} />
       <SearchBar value={search} change={setSearch} hint="Nom, e-mail ou téléphone"/>
-      <TouchableOpacity onPress={() => setExpanded(!expanded)} style={{ paddingVertical: 6 }}>
-        <Text style={{ color: theme.primary, fontWeight: '600' }}>
-          {expanded ? 'Masquer les filtres' : 'Filtres'} ({count}) · {list.data?.pages[0].total ?? '…'} comptes
-        </Text>
-      </TouchableOpacity>
+      <ChoiceRow label="Statut" selected={active} select={setActive} options={[
+        { value: '', label: 'Tous' }, { value: '1', label: 'Actifs' }, { value: '0', label: 'Désactivés' }]}/>
+      <ChoiceRow label="Rôle" selected={job} select={setJob} options={[{ value: '', label: 'Tous les rôles' },
+        ...Object.entries(roleNames).filter(([key]) => visibleRole(role, key)).map(([value, label]) => ({ value, label }))]}/>
+      <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Text style={{ color: theme.textSecondary }}>{list.data?.pages[0].total ?? '…'} comptes</Text>
+        {role !== 'adminSuccursale' && <TouchableOpacity onPress={() => setExpanded(!expanded)} style={{ paddingVertical: 10 }}>
+          <Text style={{ color: theme.primary }}>{expanded ? 'Masquer' : 'Affectation'}{(branch || (role === 'superAdmin' && agency)) ? ' •' : ''}</Text>
+        </TouchableOpacity>}
+        {count > 0 && <TouchableOpacity style={{ paddingVertical: 10 }} onPress={() => {
+          setSearch(''); setQ(''); setActive(''); setJob(''); setBranch('');
+          if (role === 'superAdmin') setAgency('');
+        }}><Text style={{ color: theme.primary }}>Réinitialiser</Text></TouchableOpacity>}
+      </View>
       {expanded && <View>
-        <SelectField label="Rôle" value={job} onSelect={setJob} options={[{ value: '', label: 'Tous les rôles' },
-          ...Object.entries(roleNames).filter(([key]) => role === 'superAdmin' || key !== 'superAdmin').map(([value, label]) => ({ value, label }))]} />
-        <SelectField label="Statut" value={active} onSelect={setActive} options={[
-          { value: '', label: 'Tous les statuts' }, { value: '1', label: 'Actifs' }, { value: '0', label: 'Désactivés' }]} />
         <ScopeFields filter agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }} onBranch={setBranch} />
       </View>}
     </View>}
@@ -57,9 +64,6 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
       list.error ? <Action label={list.error.message + ' · Réessayer'} onPress={() => list.refetch()} /> : null}
     renderItem={({ item }) => <TouchableOpacity style={[styles.card, { backgroundColor: theme.surface }]}
       onPress={() => navigation.navigate('UserDetail', { id: item.id })}>
-      <Text style={[styles.heading, { color: theme.text }]}>{item.name} {item.prenom}</Text>
-      <Text style={{ color: theme.textSecondary }}>{item.email}</Text>
-      <Text style={{ color: theme.text }}>{roleNames[item.role_enum] ?? item.role_enum} · {item.est_actif ? 'Actif' : 'Désactivé'}</Text>
-      {item.agence && <Text style={{ color: theme.textSecondary }}>{item.agence.nom} {item.succursale?.nom}</Text>}
+      <AccountIdentity account={item}/>
     </TouchableOpacity>} />;
 }

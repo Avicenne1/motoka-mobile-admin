@@ -313,7 +313,7 @@ const CourseFormScreen = () => {
             icon="map-marker-path"
             value={formData.nomCourse}
             onChangeText={(text) => setFormData({ ...formData, nomCourse: text })}
-            placeholder="Livraison Dakar - Thiès"
+            placeholder="Livraison Beni → Goma"
             required
             error={errors.nomCourse}
           />

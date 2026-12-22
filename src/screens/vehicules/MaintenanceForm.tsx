@@ -32,7 +32,7 @@ function Entry({ vehicle, close }: { vehicle: Vehicule; close: () => void }) {
   const [reference] = useState(() => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
   const [type, setType] = useState('');
   const [date, setDate] = useState(today);
-  const [km, setKm] = useState(String(vehicle.kilometrage ?? 0));
+  const [km, setKm] = useState(vehicle.km_estimes ? '' : String(vehicle.kilometrage ?? 0));
   const [next, setNext] = useState('');
   const [cost, setCost] = useState('');
   const [description, setDescription] = useState('');
@@ -62,7 +62,7 @@ function Entry({ vehicle, close }: { vehicle: Vehicule; close: () => void }) {
     <DateField label="Date de l’entretien" required max={today()} value={date} onSelect={setDate}
       error={!validDate ? 'Indiquez une date passée ou celle du jour.' : undefined} />
     <FormField label="Compteur (km)" required keyboardType="number-pad" value={km} onChangeText={setKm}
-      error={!validKm ? 'Le compteur ne peut pas diminuer.' : undefined} />
+      error={!km ? 'Indiquez le relevé réel pour remplacer l’estimation.' : !validKm ? 'Le compteur ne peut pas diminuer.' : undefined} />
     <FormField label="Coût (FC)" required keyboardType="decimal-pad" value={cost} onChangeText={v => setCost(v.replace(',', '.'))}
       error={cost && !validCost ? 'Montant positif ou nul, deux décimales maximum.' : undefined} />
     <Text style={{ color: theme.textSecondary }}>Un coût supérieur à zéro crée une dépense pour cette agence.</Text>

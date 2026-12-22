@@ -1,3 +1,4 @@
+import { roleNames } from '../../api/users';
 import { useThemeStore } from '../../stores/themeStore';
 import { useUnreadCount } from '../notifications/NotificationScreen';
 import type { MoreStackParamList } from '../../navigation/AppNavigator';
@@ -88,7 +89,8 @@ const MoreMenuScreen = () => {
         <View style={styles.headerLeft}>
           <Text style={[styles.headerTitle, { color: theme.text }]}>Plus</Text>
           <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-            {user?.role_enum === 'superAdmin' ? 'Super Administrateur' : role}
+
+            {role ? roleNames[role] : 'Utilisateur'}
           </Text>
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mon profil" onPress={() => navigation.navigate("Profile")} style={[styles.headerAvatar, { backgroundColor: theme.primary }]}>

@@ -1,3 +1,5 @@
+import History from '../components/History';
+import ChoiceRow from '../components/ChoiceRow';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -71,6 +73,8 @@ export default function AbonnementsScreen() {
   const route = useRoute<RouteProp<{ Abonnements: { agenceId: number } | undefined }, 'Abonnements'>>();
   const id = admin ? route.params?.agenceId : user?.Idagence;
   const client = useQueryClient();
+  const [section, setSection] = useState('usage');
+  const [duration, setDuration] = useState<Period>('mensuel');
   const [editing, setEditing] = useState<number>();
   const plans = useQuery({ queryKey: ['abonnements', 'plans'], queryFn: subscriptions.plans });
   const info = useQuery({
@@ -101,7 +105,11 @@ export default function AbonnementsScreen() {
     {(plans.isLoading || info.isLoading || change.isPending) && <ActivityIndicator color={theme.primary} />}
     {error && <View style={card}><Text style={{ color: theme.error }}>{error.message}</Text>
       <Action title="Réessayer" onPress={refresh} /></View>}
-    {current && <View style={card}>
+    {current && <ChoiceRow label="Abonnement" selected={section} select={setSection} options={[
+      { value: 'usage', label: 'Mon offre' }, { value: 'plans', label: 'Formules' },
+      ...(role === 'adminSuccursale' ? [] : [{ value: 'history', label: 'Historique' }]),
+    ]}/>}
+    {current && section === 'usage' && <View style={card}>
       <Text style={title}>{current.agence.nom} · {current.plan.nomAgence}</Text>
       <Text style={{ color: current.expire ? theme.error : theme.textSecondary }}>
         {current.expire ? 'Expiré le ' : current.expiration ? 'Échéance le ' : ''}{date(current.expiration)}
@@ -118,7 +126,9 @@ export default function AbonnementsScreen() {
           </View>
         </View>;
       })}
-      {admin && (['mensuel', 'annuel'] as const).map(period => {
+      {admin && <ChoiceRow<Period> label="Renouvellement" selected={duration} select={setDuration}
+        options={[{ value: 'mensuel', label: 'Mensuel' }, { value: 'annuel', label: 'Annuel' }]}/>}
+      {admin && [duration].map(period => {
         const label = (period === 'mensuel' ? '1 mois' : '1 an') + ' · ' + money(current.plan[`prix_${period}`], current.plan.devise);
         return <Action key={period} title={'Renouveler · ' + label} disabled={change.isPending}
           onPress={() => Alert.alert('Renouveler ' + current.agence.nom + ' ?', label + '. Aucun paiement ne sera déclenché.', [
@@ -126,6 +136,7 @@ export default function AbonnementsScreen() {
           ])} />;
       })}
     </View>}
+    {(!current || section === 'plans') && <>
     <Text style={title}>Formules</Text>
     {admin && !id && <Text style={text}>Pour renouveler une agence, ouvrez sa fiche dans Agences.</Text>}
     {plans.data?.map(plan => {
@@ -146,13 +157,13 @@ export default function AbonnementsScreen() {
           ])} />}
       </View>;
     })}
-    {current && role !== 'adminSuccursale' && <View style={card}>
-      <Text style={title}>Historique récent</Text>
-      {!current.historique.length && <Text style={text}>Aucune opération enregistrée.</Text>}
-      {current.historique.map(entry => <View key={entry.id}>
+    </>}
+    {current && section === 'history' && role !== 'adminSuccursale' && <View style={card}>
+      <History<(typeof current.historique)[number]> title="Historique" group="abonnements"
+        url={'/agences/' + id + '/abonnement'} params={{ rubrique: 'historique' }} identify={r => r.id} render={entry => <View key={entry.id}>
         <Text style={{ color: theme.text }}>{date(entry.created_at)} · {actions[entry.action]} · {entry.plan}</Text>
         <Text style={text}>{date(entry.expiration)}{entry.tarif != null ? ' · ' + money(entry.tarif, entry.devise ?? '') : ''}</Text>
-      </View>)}
+      </View>}/>
     </View>}
   </ScrollView>;
 }

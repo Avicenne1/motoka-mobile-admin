@@ -59,6 +59,8 @@ export interface MaintenanceInput {
 }
 
 export const vehiculesApi = {
+  recordMileage: (id: number, kilometrage: number) =>
+    apiClient.put('/vehicules/' + id + '/kilometrage', { kilometrage }),
   async recordMaintenance(id: number, input: MaintenanceInput): Promise<Maintenance> {
     const response = await apiClient.post<{ data: Maintenance }>(`/vehicules/${id}/maintenances`, input);
     return response.data.data;

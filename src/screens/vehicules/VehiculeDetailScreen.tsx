@@ -1,3 +1,7 @@
+import History, { CourseHistory } from '../../components/History';
+import type { Maintenance } from '../../types/models';
+import { DetailActions } from '../../components/DetailActions';
+import FormField from '../../components/forms/FormField';
 import ChoiceRow from '../../components/ChoiceRow';
 import MaintenanceForm from './MaintenanceForm';
 import { Alert } from 'react-native';
@@ -46,7 +50,7 @@ const StatusBadge = ({ status }: { status: StatutVehiculeEnum }) => {
 const VehiculeDetailScreen = () => {
   const theme = useThemeColors();
   const route = useRoute<RouteProp<VehiculeStackParamList, 'VehiculeDetail'>>();
-  const { vehiculeId } = route.params as { vehiculeId: number };
+  const { vehiculeId, alerts } = route.params as VehiculeStackParamList['VehiculeDetail'];
 
   const navigation = useNavigation<NativeStackNavigationProp<VehiculeStackParamList>>();
   const manage = useAuthStore(s => can(s.role, 'VehiculeForm'));
@@ -54,23 +58,31 @@ const VehiculeDetailScreen = () => {
   
   //const { vehiculeId } = route.params as { vehiculeId: number };
 
-  const [activeTab, setActiveTab] = useState<'info' | 'maintenance' | 'alertes'>('info');
+  const [activeTab, setActiveTab] = useState<'info' | 'maintenance' | 'alertes' | 'courses'>(alerts ? 'alertes' : 'info');
+  React.useEffect(() => {
+    if (alerts) setActiveTab('alertes');
+  }, [alerts, vehiculeId]);
+  const [reading, setReading] = useState('');
+  const record = useMutation({
+    mutationFn: () => vehiculesApi.recordMileage(vehiculeId, Number(reading)),
+    onError: e => Alert.alert('Relevé refusé', e.message),
+    onSuccess: () => {
+      setReading('');
+      for (const key of ['vehicule', 'vehicules', 'vehicule-alertes']) void queryClient.invalidateQueries({ queryKey: [key] });
+    },
+  });
 
   const { data: vehicule, isLoading } = useQuery({
     queryKey: ['vehicule', vehiculeId],
     queryFn: () => vehiculesApi.getById(vehiculeId),
   });
 
-  const { data: maintenances, error: maintenancesError, isLoading: maintenancesLoading } = useQuery({
-    queryKey: ['vehicule-maintenances', vehiculeId],
-    queryFn: () => vehiculesApi.getMaintenances(vehiculeId),
-    enabled: activeTab === 'maintenance',
-  });
+
 
   const { data: alertes, error: alertesError, isLoading: alertesLoading } = useQuery({
     queryKey: ['vehicule-alertes', vehiculeId],
     queryFn: () => vehiculesApi.getAlertes(vehiculeId),
-    enabled: activeTab === 'alertes',
+    refetchOnMount: 'always',
   });
 
   const statusMutation = useMutation({
@@ -113,6 +125,9 @@ const VehiculeDetailScreen = () => {
     );
   }
 
+  const pending = Number(vehicule.km_estimes ?? 0);
+  const actual = Number(vehicule.kilometrage ?? 0);
+  const estimated = (actual + pending).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   const typeIcons : Record<string, IconName>= {
     taxi: 'taxi',
     bus: 'bus', minibus: 'bus',
@@ -122,7 +137,7 @@ const VehiculeDetailScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView style={styles.scrollView}>
+      <ScrollView contentContainerStyle={[styles.scrollView, { paddingBottom: 72 }]} keyboardShouldPersistTaps="handled">
         {/* Header Card */}
         <View style={[styles.headerCard, { backgroundColor: theme.surface }]}>
           <View style={styles.headerTop}>
@@ -174,8 +189,8 @@ const VehiculeDetailScreen = () => {
           <View style={[styles.quickStats,{borderTopColor:theme.border,gap:6}]}>
             <QuickStat
               icon="gauge"
-              label="Km"
-              value={`${vehicule.kilometrage ?? 0}`}
+              label={pending ? "Km estimés" : "Km"}
+              value={estimated}
             />
 
             <QuickStat
@@ -193,75 +208,39 @@ const VehiculeDetailScreen = () => {
             />
           </View>
         </View>
-        <View style={{ paddingHorizontal: 16, gap: 8 }}>
-          <Text style={{ color: theme.text }}>{[vehicule.agence?.nom, vehicule.succursale?.nom, vehicule.proprietaire?.nomChauffeur].filter(Boolean).join(' · ')}</Text>
-          {Object.entries(vehicule.dates_importantes).map(([key, date]) => {
-            const days = date ? (Date.parse(date + 'T23:59:59') - Date.now()) / 86400000 : -1;
-            return days <= 30 && <Text key={key} style={{ color: days < 0 ? theme.error : theme.warning }}>
-              {key === 'expiration_assurance' ? 'Assurance' : 'Visite technique'} · {days < 0 ? 'Document expiré ou absent' : 'À renouveler avant le ' + date}
-            </Text>;
-          })}
-          {manage && <Action label="Modifier le véhicule" onPress={() => navigation.navigate('VehiculeForm', { vehicule })} />}
-          {manage && vehicule.statut !== 'en_mission' && <Action danger label="Supprimer" disabled={remove.isPending}
-            onPress={() => Alert.alert('Supprimer ce véhicule ?', vehicule.immatriculation, [
+        {manage && <DetailActions items={[
+          { label: 'Modifier', icon: 'pencil-outline', run: () => navigation.navigate('VehiculeForm', { vehicule }) },
+          vehicule.statut !== 'en_mission' && { label: 'Supprimer', icon: 'trash-can-outline', danger: true, disabled: remove.isPending,
+            run: () => Alert.alert('Supprimer ce véhicule ?', vehicule.immatriculation, [
               { text: 'Annuler', style: 'cancel' }, { text: 'Supprimer', style: 'destructive', onPress: () => remove.mutate() },
-            ])} />}
-        </View>
-        {manage && vehicule.statut !== 'en_mission' && (
-        <View
-          style={[
-            styles.section,
-            { backgroundColor: theme.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionTitle,
-              { color: theme.text },
-            ]}
-          >
-            Changer le statut
-          </Text>
-
-          <View style={styles.statusActions}>
-            {(
-              [
-                'disponible',
-                'maintenance',
-                'hors_service',
-              ] as StatutVehiculeEnum[]
-            ).map((status) => (
-              <TouchableOpacity
-                key={status} disabled={statusMutation.isPending || vehicule.statut === status}
-                style={[
-                  styles.statusActionButton,
-                  {
-                    backgroundColor:
-                      vehicule.statut === status
-                        ? theme.primary + '15'
-                        : theme.surfaceVariant,
-                    borderColor:
-                      vehicule.statut === status
-                        ? theme.primary
-                        : 'transparent',
-                  },
-                ]}
-                onPress={() =>
-                  handleStatusChange(status)
-                }
-              >
-                <StatusBadge status={status} />
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>)}
+            ]) },
+        ]}/>}
         {/* Tabs */}
         <View style={{marginBottom:16,marginHorizontal:0}}>
           <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
-            options={(['info', 'maintenance', 'alertes'] as const).map(tab=>({value:tab,label:tab === 'info' ? 'Infos' : tab === 'maintenance' ? 'Entretiens' : 'Alertes'}))}/>
+            options={(['info', 'maintenance', 'alertes', 'courses'] as const).map(tab=>({value:tab,label:tab === 'info' ? 'Infos' : tab === 'maintenance' ? 'Entretiens' : tab === 'courses' ? 'Courses' : alertes?.length ? 'Alertes (' + alertes.length + ')' : 'Alertes'}))}/>
         </View>
 
-        {/* Tab Content */}
+        {activeTab === 'info' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Suivi du véhicule</Text>
+          <Text style={{ color: theme.textSecondary, marginBottom: 10 }}>{[vehicule.agence?.nom, vehicule.succursale?.nom, vehicule.proprietaire?.nomChauffeur].filter(Boolean).join(' · ')}</Text>
+          <Text style={{ color: theme.text, fontWeight: '600' }}>Dernier relevé · {actual.toLocaleString("fr-FR")} km</Text>
+          {pending > 0 && <Text style={{ color: theme.primary, marginVertical: 8 }}>Estimation · {estimated} km (+{pending} km de courses confirmées)</Text>}
+          {manage && <>
+            <FormField label="Relevé réel du compteur (km)" keyboardType="number-pad" value={reading} onChangeText={setReading}
+              error={reading && (!/^\d+$/.test(reading) || Number(reading) < actual) ? 'Minimum ' + actual + ' km' : undefined}/>
+            {!!reading && <Action label="Valider le relevé" disabled={record.isPending || !/^\d+$/.test(reading) || Number(reading) < actual}
+              onPress={() => Alert.alert('Confirmer ' + reading + ' km ?', 'Ce relevé devient la nouvelle référence et remplace l’estimation.', [
+                { text: 'Annuler' }, { text: 'Valider', onPress: () => record.mutate() },
+              ])}/>}
+          </>}
+          {manage && vehicule.statut !== 'en_mission' && <View style={{ marginTop: 12 }}>
+            <Text style={{ color: theme.textSecondary, marginBottom: 8 }}>Changer le statut</Text>
+            <ChoiceRow<StatutVehiculeEnum> label="Statut" selected={vehicule.statut}
+              select={v => { if (!statusMutation.isPending && v !== vehicule.statut) handleStatusChange(v); }}
+              options={[{ value: 'disponible', label: 'Disponible' }, { value: 'maintenance', label: 'Entretien' }, { value: 'hors_service', label: 'Hors service' }]}/>
+          </View>}
+        </View>}
         {activeTab === 'info' && (
           <View
             style={[
@@ -413,17 +392,16 @@ const VehiculeDetailScreen = () => {
           </View>
         )}
 
+        {activeTab === 'courses' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <CourseHistory url={'/vehicules/' + vehiculeId} params={{ rubrique: 'courses' }} group="courses"/>
+        </View>}
         {activeTab === 'maintenance' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
             {manage && (vehicule.statut === 'en_mission'
               ? <Text style={{ color: theme.text }}>Saisie disponible après la mission.</Text>
               : <MaintenanceForm vehicle={vehicule} />)}
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Historique des entretiens</Text>
-            {maintenances && maintenances.length > 0 && <Text style={{ color: theme.text }}>
-              Coût total · {(maintenances.reduce((sum, m) => sum + Math.round(Number(m.CoutMaintenance) * 100), 0) / 100).toLocaleString('fr-FR')} FC
-            </Text>}
-            {maintenancesLoading ? <ActivityIndicator /> : maintenancesError ? <Text style={{ color: theme.error }}>{maintenancesError.message}</Text> : maintenances && maintenances.length > 0 ? (
-              maintenances.map((m) => (
+            <History<Maintenance> title="Historique des entretiens" group="vehicule-maintenances"
+              url={'/vehicules/' + vehiculeId + '/maintenances'} identify={m => m.IdMaintenance} render={m => (
                 <View key={m.IdMaintenance} style={[styles.maintenanceItem, { borderBottomColor: theme.border }]}>
                   <View style={styles.maintenanceHeader}>
                     <View style={[styles.maintenanceIcon, { backgroundColor: theme.warning + '20' }]}>
@@ -446,16 +424,13 @@ const VehiculeDetailScreen = () => {
                     <MaterialCommunityIcons name="gauge" size={12} /> {m.Kilometrage.toLocaleString()} km
                   </Text>
                 </View>
-              ))
-            ) : (
-              <Text style={[styles.emptyTabText, { color: theme.textMuted }]}>Aucun entretien enregistré</Text>
-            )}
+              )}/>
           </View>
         )}
 
         {activeTab === 'alertes' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Alertes maintenance</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Documents et entretien</Text>
             {alertesLoading ? <ActivityIndicator /> : alertesError ? <Text style={{ color: theme.error }}>{alertesError.message}</Text> : alertes && alertes.length > 0 ? (
               alertes.map((a) => (
                 <View key={a.IdAlertemaintenance} style={[styles.alerteItem, { backgroundColor: theme.error + '10', borderColor: theme.error + '30' }]}>
@@ -464,9 +439,9 @@ const VehiculeDetailScreen = () => {
                     <Text style={[styles.alerteType, { color: theme.error }]}>{a.type_alerte}</Text>
                   </View>
                   <Text style={[styles.alerteMessage, { color: theme.textSecondary }]}>{a.message}</Text>
-                  <Text style={[styles.alerteSeuil, { color: theme.textMuted }]}>
-                    Seuil: {a.seuil_valeur} km
-                  </Text>
+                  {a.seuil_valeur != null && <Text style={[styles.alerteSeuil, { color: theme.textMuted }]}>
+                    Seuil · {Number(a.seuil_valeur).toLocaleString("fr-FR")} km
+                  </Text>}
                   <Text style={[styles.alerteDate, { color: theme.textMuted }]}>
                     {a.date_alerte ? new Date(a.date_alerte).toLocaleDateString('fr-FR') : 'Rappel automatique'}
                   </Text>
@@ -568,19 +543,6 @@ const styles = StyleSheet.create({
   letterSpacing: 1,
 },
 
-statusActions: {
-  flexDirection: 'row',
-  flexWrap: 'wrap',
-  justifyContent: 'space-between',
-},
-
-statusActionButton: {
-  width: '48%',
-  marginBottom: 10,
-  borderRadius: 12,
-  padding: 12,
-  borderWidth: 1,
-},
 });
 
 export default VehiculeDetailScreen;

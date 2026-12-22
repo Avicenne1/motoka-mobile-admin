@@ -1,3 +1,5 @@
+import History, { CourseHistory } from '../../components/History';
+import { apiClient } from '../../api/client';
 import { ContactActions, Summary } from '../../components/DetailSummary';
 import { pretty } from '../../components/forms/calendar';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -60,8 +62,8 @@ const AgenceDetailScreen = () => {
   });
 
   const { data: agence, isLoading, error, refetch } = useQuery({
-    queryKey: ['agence', agenceId],
-    queryFn: () => agencesApi.getById(agenceId),
+    queryKey: ['agence', agenceId, 'apercu'],
+    queryFn: async () => (await apiClient.get<Awaited<ReturnType<typeof agencesApi.getById>>>('/agences/' + agenceId, { params: { rubrique: 'apercu' } })).data,
   });
 
   const deletion = useMutation({
@@ -208,13 +210,15 @@ const AgenceDetailScreen = () => {
         </View>
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Administrateurs</Text>
-          {agence.administrateurs?.map(admin => (
-            <Text key={admin.id} style={{ color: theme.text, paddingBottom: 8 }}>{admin.name} · {admin.email}</Text>
-          ))}
-          {!agence.administrateurs?.length && <Text style={{ color: theme.textMuted }}>Aucun administrateur</Text>}
+          <History<{ id: number; name: string; email: string }> title="Comptes" group="agence" url={'/agences/' + agenceId}
+            params={{ rubrique: 'administrateurs' }} identify={r => r.id}
+            render={r => <Text style={{ color: theme.text }}>{r.name} · {r.email}</Text>}/>
           <TouchableOpacity style={{ paddingVertical: 12 }} onPress={() => setAdminModalVisible(true)}>
             <Text style={{ color: theme.primary, fontWeight: '600' }}>Ajouter un administrateur</Text>
           </TouchableOpacity>
+        </View>
+        <View style={[styles.section, { backgroundColor: theme.surface }]}>
+          <CourseHistory group="courses" url={'/agences/' + agenceId} params={{ rubrique: 'courses' }}/>
         </View>
         {/* Actions */}
         <View style={[styles.section, { backgroundColor: theme.surface }]}>
@@ -277,7 +281,7 @@ const AgenceDetailScreen = () => {
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
               value={newAdmin.name}
               onChangeText={(text) => setNewAdmin({ ...newAdmin, name: text })}
-              placeholder="michael owen"
+              placeholder="Patrick Kambale"
               placeholderTextColor={theme.textMuted}
             />
 
@@ -296,7 +300,7 @@ const AgenceDetailScreen = () => {
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]}
               value={newAdmin.telephone}
               onChangeText={(text) => setNewAdmin({ ...newAdmin, telephone: text })}
-              placeholder="770112233"
+              placeholder="+243 81 000 00 00"
               placeholderTextColor={theme.textMuted}
               keyboardType="phone-pad"
             />

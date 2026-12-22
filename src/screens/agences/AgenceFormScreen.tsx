@@ -190,7 +190,7 @@ const AgenceFormScreen = () => {
             icon="phone"
             value={formData.telephone}
             onChangeText={(text) => setFormData({ ...formData, telephone: text })}
-            placeholder="993820502"
+            placeholder="+243 99 000 00 00"
             keyboardType="phone-pad" required
             error={errors.telephone}
           />
