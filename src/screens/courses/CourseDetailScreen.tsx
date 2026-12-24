@@ -1,3 +1,5 @@
+import {ArchivedReport,TripReportCard,cash} from './TripReportCard';
+import { DownloadTrip } from '../../offline/OfflineHub';
 import { DetailActions } from '../../components/DetailActions';
 import DriverSignal from './DriverSignal';
 import { Summary } from '../../components/DetailSummary';
@@ -63,6 +65,9 @@ const CourseDetailScreen = () => {
   const { courseId } = route.params as { courseId: number };
 
   const [activeTab, setActiveTab] = useState<'details' | 'suivi' | 'colis' | 'paiement'>('details');
+  const [review,setReview]=useState<CourseDetail['bilan_actuel']>();
+  const [reason,setReason]=useState('');
+  const [checking,setChecking]=useState(false);
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [assignType, setAssignType] = useState<'chauffeur' | 'vehicule' | null>(null);
@@ -94,17 +99,40 @@ const CourseDetailScreen = () => {
     onError: e => Alert.alert('Tarif inchangé', e.message),
   });
 
+  const openStatus=async()=>{
+    if(checking) return;
+    setReview(undefined);
+    setReason('');
+    if(course?.statut_enum==='en_cours') {
+      setChecking(true);
+      try {
+        const latest=await coursesApi.getById(courseId);
+        queryClient.setQueryData(['course',courseId],latest);
+        if(latest.statut_enum!=='en_cours'||!latest.bilan_actuel) {
+          Alert.alert('Clôture indisponible','Actualisez la course et vérifiez son statut.');
+          return;
+        }
+        setReview(latest.bilan_actuel);
+      } catch(e) {
+        Alert.alert('Bilan indisponible',e instanceof Error?e.message:'Réessayez.');
+        return;
+      } finally {setChecking(false);}
+    }
+    setStatusModalVisible(true);
+  };
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: StatutCourseEnum }) =>
-      coursesApi.update(id, { statut_enum: status, mode_paiement: status === 'termine' ? method : undefined,
-        part_confirmee: status === 'termine' ? Number(course?.montant_agence) : undefined }),
+      coursesApi.update(id, { statut_enum: status, mode_paiement: status === 'termine' && !review?.ventilation ? method : undefined,
+        version_bilan:status==='termine'?review?.version:undefined,
+        motif_ecart:status==='termine' && review?.justifier?reason.trim():undefined,
+        part_confirmee: status === 'termine' && review ? review.agence_cdf/100 : undefined }),
     onError: e => {
       setStatusModalVisible(false);
       void queryClient.invalidateQueries({ queryKey: ['course', courseId] });
       Alert.alert('Changement impossible', e.message);
     },
     onSuccess: () => {
-      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'chauffeur-salaires', 'vehicules', 'vehicule', 'vehicule-alertes', 'colis', 'finance']) {
+      for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'chauffeur-salaires', 'vehicules', 'vehicule', 'vehicule-alertes', 'colis', 'finance', 'cashDay']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
@@ -153,7 +181,9 @@ const CourseDetailScreen = () => {
       return;
     }
     Alert.alert(status === 'termine' ? 'Confirmer la clôture' : 'Annuler cette course ?',
-      status === 'termine' ? 'Confirmez le règlement de la part agence de ' + course?.montant_agence + ' CDF.' : 'Cette action est définitive.',
+      status === 'termine' && review ? (review.ventilation?
+        'Les montants encore dus resteront à percevoir. Aucun paiement supplémentaire ne sera enregistré.':
+        'Confirmez le règlement de la part agence de '+cash(review.agence_cdf)+'.') : 'Cette action est définitive.',
       [{ text: 'Retour', style: 'cancel' }, { text: 'Confirmer', onPress: submit }]);
   };
 
@@ -204,8 +234,8 @@ const CourseDetailScreen = () => {
             </View>
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: theme.surfaceVariant }]}
-              disabled={!manage}
-              onPress={() => setStatusModalVisible(true)}
+              disabled={!manage || checking}
+              onPress={openStatus}
             >
               <StatusBadge status={course.statut_enum} />
             </TouchableOpacity>
@@ -244,13 +274,14 @@ const CourseDetailScreen = () => {
           </View>
         </View>
 
+        <DownloadTrip trip={course}/>
         {driver && live && <View style={{ marginBottom: 12 }}><DriverSignal key={courseId} trip={course}/></View>}
         <DetailActions items={[
           origin && course.type_course !== 'colis' && { label: 'Passagers et billets', icon: 'ticket-outline', run: () => navigation.navigate('Tickets', { courseId }) },
           origin && waiting && !reported && can(role, 'CourseForm') && { label: 'Modifier', icon: 'pencil-outline', run: () => navigation.navigate('CourseForm', { course }) },
         ]}/>
         {manage && <View style={{ marginBottom: 14 }}>
-          <Action label={(reported ? 'Confirmer ' : 'Enregistrer ') + title} disabled={fare.isPending} onPress={() => setStatusModalVisible(true)} />
+          <Action label={(reported ? 'Confirmer ' : 'Enregistrer ') + title} disabled={fare.isPending || checking} onPress={openStatus} />
         </View>}
         {/* Tabs */}
         <View style={{marginBottom:16,marginHorizontal:0}}>
@@ -338,14 +369,16 @@ const CourseDetailScreen = () => {
 
         {activeTab === 'paiement' && (
           <View style={[styles.section, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Transactions financières</Text>
-            <Text style={{ color: theme.text }}>Part agence · {course.montant_agence} CDF</Text>
-            <Text style={{ color: theme.text }}>Part chauffeur · {course.montant_chauffeur} CDF</Text>
+            {course.bilan_actuel && <TripReportCard report={course.bilan_actuel} title="Bilan actuel"/>}
+            <ArchivedReport course={course}/>
             <Text style={{ color: theme.text }}>Commission incluse · {course.frais_fret} CDF</Text>
             {origin && course.statut_enum === 'en_cours' && <View style={{ marginVertical: 12 }}>
+              {!!course.bilan_actuel?.ecart_cdf && !!course.bilan_actuel.devises.CDF && !course.bilan_actuel.devises.USD && !course.bilan_actuel.devises.CDF.a_verifier &&
+                <Action label="Reprendre le total des tarifs CDF" onPress={()=>setPrice(String((course.bilan_actuel?.devises.CDF.attendu??0)/100))}/>}
               <FormField label="Nouveau prix réel (CDF)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
               <Action label="Actualiser le tarif" onPress={() => fare.mutate()} disabled={fare.isPending || !/^\d+([.,]\d{1,2})?$/.test(price)} />
             </View>}
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Journal de l’agence</Text>
             {course.transactions && course.transactions.length > 0 ? (
               course.transactions.map((tx) => (
                 <View key={tx.IdTransactionFinance} style={[styles.transactionItem, { backgroundColor: theme.success + '10' }]}>
@@ -361,7 +394,7 @@ const CourseDetailScreen = () => {
                     </View>
                   </View>
                   <Text style={[styles.transactionMode, { color: theme.textMuted }]}>
-                    <MaterialCommunityIcons name="credit-card" size={12} /> {tx.mode_paiement_Enum}
+                    <MaterialCommunityIcons name="credit-card" size={12} /> {tx.ventilation?'Répartition de la course':tx.mode_paiement_Enum}
                   </Text>
                   <Text style={[styles.transactionDate, { color: theme.textMuted }]}>
                     {new Date(tx.Date_Paiement).toLocaleDateString('fr-FR')}
@@ -383,9 +416,16 @@ const CourseDetailScreen = () => {
         onRequestClose={() => setStatusModalVisible(false)}
       >
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
+          <ScrollView style={{maxHeight:'90%',flexGrow:0,backgroundColor:theme.surface,borderTopLeftRadius:24,borderTopRightRadius:24}}
+            keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,paddingBottom:38}}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>{(reported ? 'Confirmer ' : 'Enregistrer ') + title}</Text>
-            {course.statut_enum === 'en_cours' && <SelectField label="Règlement à la clôture" value={method}
+            {review && <TripReportCard report={review} title="Vérifier avant la clôture"/>}
+            {review?.justifier && <>
+              <Text style={{color:theme.warning,marginBottom:8}}>Vérifiez le prix avec le guichet de départ. Pour le conserver, expliquez l’écart, les devises ou les tarifs à vérifier.</Text>
+              <FormField label="Justification de la clôture" value={reason} onChangeText={setReason} maxLength={255} required
+                error={reason.trim().length<5?'Indiquez au moins 5 caractères.':undefined}/>
+            </>}
+            {review && !review.ventilation && <SelectField label="Règlement à la clôture" value={method}
               onSelect={value => setMethod(value as ModePaiementEnum)} options={[
                 { value: 'especes', label: 'Espèces' }, { value: 'carte_bancaire', label: 'Carte bancaire' },
                 { value: 'm_pesa', label: 'M-Pesa' }, { value: 'orange_money', label: 'Orange Money' },
@@ -396,7 +436,7 @@ const CourseDetailScreen = () => {
                 key={status}
                 style={[styles.statusOption, { borderBottomColor: theme.border }]}
                 onPress={() => handleStatusChange(status)}
-                disabled={statusMutation.isPending}
+                disabled={statusMutation.isPending || (status==='termine' && (!review || (review.justifier && reason.trim().length<5)))}
               >
                 <StatusBadge status={status} />
                 {course.statut_enum === status && <MaterialCommunityIcons name="check" size={20} color={theme.primary} />}
@@ -408,7 +448,7 @@ const CourseDetailScreen = () => {
             >
               <Text style={[styles.cancelText, { color: theme.text }]}>Annuler</Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 

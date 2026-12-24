@@ -1,3 +1,8 @@
+import {createContext,useContext,useMemo} from 'react';
+import {accent} from './brandColors';
+export type Identity = {Idagence:number;nom:string;couleur_primaire:string;logo:string|null;version:string};
+export const BrandContext=createContext<Identity|undefined>(undefined);
+export const useBrand=()=>useContext(BrandContext);
 // src/stores/themeStore.ts
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -77,5 +82,11 @@ export const useThemeStore = create<ThemeState>()(
 
 export const useThemeColors = () => {
   const { isDark } = useThemeStore();
-  return isDark ? colors.dark : colors.light;
+  const hex=useBrand()?.couleur_primaire;
+  return useMemo(()=>themeFor(isDark,hex),[isDark,hex]);
 };
+
+export function themeFor(dark:boolean,hex?:string) {
+  const base=dark?colors.dark:colors.light;
+  return hex ? {...base,...accent(hex,dark)} : base;
+}

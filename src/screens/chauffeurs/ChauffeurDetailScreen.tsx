@@ -1,3 +1,4 @@
+import Performance from './Performance';
 import { CourseHistory } from '../../components/History';
 import { ContactActions } from '../../components/DetailSummary';
 import ChoiceRow from '../../components/ChoiceRow';
@@ -62,7 +63,7 @@ const ChauffeurDetailScreen = () => {
   const queryClient = useQueryClient();
   const { chauffeurId } = route.params as { chauffeurId: number };
 
-  const [activeTab, setActiveTab] = useState<'profil' | 'courses' | 'salaires'>('profil');
+  const [activeTab, setActiveTab] = useState<'profil' | 'courses' | 'performance' | 'salaires'>('profil');
   const [statusModalVisible, setStatusModalVisible] = useState(false);
 
   const { data: chauffeurData, isLoading, error } = useQuery({
@@ -226,7 +227,7 @@ const ChauffeurDetailScreen = () => {
         {/* Tabs */}
         <View style={{marginBottom:16,marginHorizontal:16}}>
           <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
-            options={(['profil', 'courses', 'salaires'] as const).map(tab=>({value:tab,label:tab === 'profil' ? 'Profil' : tab === 'courses' ? 'Courses' : 'Salaires'}))}/>
+            options={(['profil', 'courses', 'performance', 'salaires'] as const).map(tab=>({value:tab,label:tab === 'profil' ? 'Profil' : tab === 'courses' ? 'Courses' : tab === 'performance' ? 'Performance' : 'Salaires'}))}/>
         </View>
 
         {/* Actions */}
@@ -270,6 +271,7 @@ const ChauffeurDetailScreen = () => {
         {activeTab === 'courses' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <CourseHistory url={'/admin/chauffeurs/' + chauffeurId + '/courses'} group="chauffeur-courses"/>
         </View>}
+        {activeTab === 'performance' && <Performance accountId={chauffeurId} />}
         {activeTab === 'salaires' && <Payroll accountId={chauffeurId} employee={profil?.type_contrat === 'salarie'} />}
       </ScrollView>
 

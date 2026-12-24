@@ -1,3 +1,4 @@
+import { connect, disconnect, restoreBook, unavailable, useJournal } from '../offline/journal';
 import { create } from 'zustand';
 import axios from 'axios';
 import type { User, RoleEnum } from '../types/models';
@@ -38,6 +39,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const account = session(user, token);
       await saveAuthToken(token);
       setBearer(token);
+      await connect(account.user, token).catch(() => useJournal.setState({ issue: 'Stockage hors connexion indisponible.' }));
       set(account);
     } catch (error) {
       set({ error: handleApiError(error) });
@@ -59,11 +61,16 @@ export const useAuthStore = create<AuthState>((set, get) => {
         if (!token) return;
         const account = session(await authApi.me(token), token);
         setBearer(token);
+        await connect(account.user, token).catch(() => useJournal.setState({ issue: 'Stockage hors connexion indisponible.' }));
         set(account);
       } catch (error) {
         if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
           await get().clearSession();
         } else {
+          if (unavailable(error)) {
+            const token = await getAuthToken().catch(() => null);
+            if (token) await restoreBook(token).catch(() => {});
+          }
           set({ restoreError: handleApiError(error) });
         }
       } finally {
@@ -74,7 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       setBearer(null);
       set({ ...empty, restoreError: null, isLoading: true });
       try {
-        await clearAuthData();
+        await Promise.all([clearAuthData(), disconnect()]);
         await import('../api/background').then(m => m.stopBackground()).catch(() => {});
       } catch {
         set({ error: 'Impossible de supprimer la session enregistrée.' });

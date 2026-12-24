@@ -1,3 +1,4 @@
+import {AgencyBadge} from '../../components/AgencyBrand';
 import DriverDashboard from './DriverDashboard';
 import React from 'react';
 import { View, Text, Button } from 'react-native';
@@ -15,6 +16,7 @@ export default function OperationsScreen() {
   if (role === 'chauffeur') return <DriverDashboard/>;
   return (
     <View style={{ flex: 1, padding: 24, gap: 16, backgroundColor: theme.background }}>
+      <AgencyBadge/>
       <Text style={{ fontSize: 22, fontWeight: '600', color: theme.text }}>Bonjour {user?.name}</Text>
       <Text style={{ color: theme.textSecondary }}>
         {role === 'adminSuccursale' ? 'Administration de succursale' : 'Dispatcher'}

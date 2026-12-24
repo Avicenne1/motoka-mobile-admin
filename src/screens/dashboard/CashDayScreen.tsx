@@ -1,3 +1,5 @@
+import DriverAccounts from './DriverAccounts';
+import { CashTransfers } from './CashTransfers';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { TouchableOpacity } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -20,7 +22,7 @@ import FormField from '../../components/forms/FormField';
 import { Action, ScopeFields, styles } from '../users/shared';
 import { cents, methods } from '../courses/payments';
 
-type Totals = { billets: number; rembourses: number; autres: number; depenses: number;
+type Totals = { avance:number; versement:number; restitution:number; envoyes:number; recus:number; retours:number; colis:number; colis_rembourses:number; billets: number; rembourses: number; autres: number; depenses: number;
   especes: number; attendu: number; creances: number; agence: number; chauffeur: number;
   fond: number; theorique: number };
 type Branch = Totals & {
@@ -107,15 +109,17 @@ export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackPa
   const [branch, setBranch] = useState(String(route.params?.branch ?? user?.Idsuccursale ?? ''));
   const [jour, setDay] = useState(today);
   const [devise, setCurrency] = useState(route.params?.devise ?? 'CDF');
-  const [tab,select] = useState('Journée');
+  const [tab,select] = useState(route.params?.transfers?'Transferts':'Journée');
   const history = tab==='Clôtures';
+  const drivers = tab==='Chauffeurs';
+  const transfers = tab==='Transferts' || drivers;
   const params = { jour, devise, Idagence: Number(agency), Idsuccursale: Number(branch) || undefined };
   const query = useQuery({
-    queryKey: ['cashDay', user?.id, params], enabled: !history && focused && !!agency && !!jour && jour <= today(),
+    queryKey: ['cashDay', user?.id, params], enabled: !history && !transfers && focused && !!agency && !!jour && jour <= today(),
     queryFn: async () => (await apiClient.get<{ data: { total: Totals; succursales: Branch[] } }>(url, { params })).data.data,
     refetchInterval: focused && jour === today() ? 30000 : false, retry: false,
   });
-  const data = history || query.error ? undefined : query.data;
+  const data = history || transfers || query.error ? undefined : query.data;
   const card = [styles.card, { backgroundColor: theme.surface }];
   const heading = [styles.heading, { color: theme.text }];
   const muted = { color: theme.textSecondary };
@@ -129,16 +133,27 @@ export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackPa
         {line('Billets encaissés', row.billets)}
         {line('Remboursements', row.rembourses)}
       </>}
+      {line('Colis encaissés', row.colis)}
+      {line('Colis remboursés', row.colis_rembourses)}
       {line('Autres entrées', row.autres)}
       {line('Dépenses', row.depenses)}
-      {line('Net tous modes', row.billets - row.rembourses + row.autres - row.depenses)}
-      {line('Fond initial', row.fond)}
-      {line('Mouvement net en espèces', row.especes)}
+      {line('Net des opérations hors transferts', row.billets - row.rembourses + row.colis - row.colis_rembourses + row.autres - row.depenses)}
+      {devise==='CDF' && <>
+        {line('Avances aux chauffeurs',row.avance)}
+        {line('Parts versées aux chauffeurs',row.versement)}
+        {line('Restitutions des chauffeurs',row.restitution)}
+      </>}
+      {line('Transferts envoyés',row.envoyes)}
+      {line('Transferts reçus',row.recus)}
+      {line('Fonds retournés',row.retours)}
+      {line('Espèces à l’ouverture', row.fond)}
+      {line('Entrées moins sorties en espèces', row.especes)}
 
       {devise === 'CDF' && <>
         <Text style={heading}>Billets des départs du jour</Text>
-        {line('Tarifs attendus', row.attendu)}
-        {line('Reste à recevoir', row.creances)}
+        <Text style={muted}>Un billet payé hier pour un départ aujourd’hui figure ici. Son paiement apparaît dans la caisse d’hier.</Text>
+        {line('Valeur des billets émis', row.attendu)}
+        {line('Montant encore dû sur ces billets', row.creances)}
         <Text style={heading}>Courses terminées du jour</Text>
         {line('Part agence', row.agence)}
         {line('Part chauffeurs', row.chauffeur)}
@@ -147,20 +162,22 @@ export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackPa
     </>;
   }
   return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled" refreshControl={history?undefined:<RefreshControl refreshing={query.isRefetching} onRefresh={() => { if (agency && jour) void query.refetch(); }} />}>
-    <ChoiceRow label="Caisse" selected={tab} select={select} options={['Journée','Clôtures'].map(value=>({value,label:value}))}/>
+      keyboardShouldPersistTaps="handled" refreshControl={history||transfers?undefined:<RefreshControl refreshing={query.isRefetching} onRefresh={() => { if (agency && jour) void query.refetch(); }} />}>
+    <ChoiceRow label="Caisse" selected={tab} select={select} options={['Journée','Transferts','Chauffeurs','Clôtures'].map(value=>({value,label:value}))}/>
     <View style={card}>
       <ScopeFields agency={agency} branch={branch} filter onBranch={setBranch} onAgency={v => { setAgency(v); setBranch(''); }} />
       {!agency && <Text style={muted}>Sélectionnez une agence pour consolider ses succursales.</Text>}
-      <DateField label="Journée de Lubumbashi" today={today()} max={today()} value={jour} onSelect={setDay} required
-        error={!jour || jour > today() ? 'Choisissez une date au plus tard aujourd’hui.' : undefined} />
-      <ChoiceRow label="Devise" selected={devise} select={setCurrency} options={['CDF','USD'].map(value => ({ value, label: value }))} />
+      {!transfers && <DateField label="Journée de Lubumbashi" today={today()} max={today()} value={jour} onSelect={setDay} required
+        error={!jour || jour > today() ? 'Choisissez une date au plus tard aujourd’hui.' : undefined} />}
+      {!drivers && <ChoiceRow label="Devise" selected={devise} select={setCurrency} options={['CDF','USD'].map(value => ({ value, label: value }))} />}
     </View>
+    {drivers && !!agency && <DriverAccounts key={[agency,branch,user?.id].join('-')} params={{...params,jour:today(),devise:'CDF'}} />}
+    {!drivers && transfers && !!agency && <CashTransfers key={[agency,branch,devise].join('-')} params={{...params,jour:today()}}/>}
     {history && !!agency && !!jour && <History params={params} open={row=>{
       setDay(row.jour);setBranch(String(row.Idsuccursale));select('Journée');
     }}/>}
-    {!history && query.isLoading && <ActivityIndicator />}
-    {!history && query.error && <Action label={query.error.message + ' · Réessayer'} onPress={() => query.refetch()} />}
+    {!transfers && !history && query.isLoading && <ActivityIndicator />}
+    {!transfers && !history && query.error && <Action label={query.error.message + ' · Réessayer'} onPress={() => query.refetch()} />}
     {data && !branch && <View style={card}>
       <Text style={muted}>Espèces attendues · Toutes les succursales</Text>
       <Text style={{color:theme.text,fontWeight:'800',fontSize:25}}>{fmt(data.total.theorique)} {devise}</Text>
@@ -175,7 +192,7 @@ export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackPa
           <Icon name="cash-register" size={24} color={theme.primary}/>
           <Text style={muted}>Espèces attendues</Text>
           <Text style={{color:theme.text,fontSize:24,fontWeight:'800'}}>{fmt(row.theorique)} {devise}</Text>
-          <Text style={muted}>Fond initial + mouvement net en espèces</Text>
+          <Text style={muted}>Espèces à l’ouverture + entrées en espèces − sorties en espèces</Text>
         </View>
         {!!row.id && <Count key={[jour,devise,row.id,!!row.session].join('-')} row={row} params={params} />}
         <Text style={heading}>Détail des mouvements</Text>
@@ -191,6 +208,7 @@ export default function CashDayScreen({route}:NativeStackScreenProps<MoreStackPa
         {row.impayes.map((p,i) => <View key={i}>{line('#' + p.course + ' · ' + (p.nom || 'Voyageur') + ' · siège ' + p.siege, p.reste)}</View>)}
       </> : <>
         {line('Espèces attendues', row.theorique)}
+        {row.session?.ferme_le && line('Espèces comptées',row.session.compte)}
         {row.session?.ferme_le && line('Écart', row.session.ecart)}
         <Action label="Détail de la succursale" onPress={() => setBranch(String(row.id))} />
       </>}

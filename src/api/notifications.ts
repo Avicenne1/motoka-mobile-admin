@@ -1,10 +1,29 @@
 import { apiClient } from './client';
 import type { Notification, PaginatedResponse } from '../types/models';
 
+export type Category = Notification['type'];
+export type PushSettings = { registered: boolean; devices: number; disabled: Category[] };
+const push = '/notifications/push';
+
 export const notificationsApi = {
-  async getAll(page = 1, unread = false, type?: Notification['type']) {
+  async one(id: number) {
+    return (await apiClient.get<Notification>('/notifications/' + id)).data;
+  },
+  async settings() {
+    return (await apiClient.get<PushSettings>(push)).data;
+  },
+  async preferences(disabled: Category[]) {
+    return (await apiClient.put<PushSettings>(push, { disabled })).data;
+  },
+  async register(token: string, platform: string) {
+    return (await apiClient.put<PushSettings>(push + '/appareil', { token, platform })).data;
+  },
+  async unregister() {
+    return (await apiClient.delete<PushSettings>(push + '/appareil')).data;
+  },
+  async getAll(page = 1, unread = false, type?: Category, q?: string) {
     return (await apiClient.get<PaginatedResponse<Notification>>('/notifications', {
-      params: { page, type, non_lues: unread ? 1 : 0 },
+      params: { page, type, q, non_lues: unread ? 1 : 0 },
     })).data;
   },
   async count() {
@@ -12,6 +31,9 @@ export const notificationsApi = {
   },
   async markAsRead(id: number) {
     await apiClient.post('/notifications/marquer-lue/' + id);
+  },
+  async markSelection(jusqua: number, type?: Category, q?: string) {
+    await apiClient.post('/notifications/lire-selection', { jusqua, type, q });
   },
   async markAll(jusqua: number) {
     await apiClient.post('/notifications/tout-lire', { jusqua });

@@ -1,6 +1,17 @@
+import SalesRulesScreen from '../screens/navig/SalesRulesScreen';
+import DocumentSettingsScreen from '../screens/navig/DocumentSettingsScreen';
+import BrandingScreen from '../screens/navig/BrandingScreen';
+import PublicVerification from '../screens/auth/PublicVerification';
+import TravellerScreen from '../screens/auth/TravellerScreen';
+import PublicTrips from '../screens/auth/PublicTrips';
+import PushSettingsScreen from '../screens/notifications/PushSettingsScreen';
+import { usePushNavigation } from '../screens/notifications/push';
 import { DiscoverScreen, WelcomeScreen } from '../screens/auth/WelcomeScreen';
 import { shouldWelcome } from '../utils/welcome';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ControlScreen from '../screens/dashboard/ControlScreen';
+import DueScreen from '../screens/dashboard/DueScreen';
+import BudgetScreen from '../screens/dashboard/BudgetScreen';
 import CashDayScreen from '../screens/dashboard/CashDayScreen';
 import Fleet from '../screens/courses/Fleet';
 import type { NavigatorScreenParams } from '@react-navigation/native';
@@ -56,11 +67,14 @@ type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 export type RootStackParamList = {
   Auth: undefined;
-  Main: undefined;
+  Main: NavigatorScreenParams<MainTabParamList> | undefined;
 };
 
 export type AuthStackParamList = {
   Welcome: undefined;
+  Verification: undefined;
+  PublicTrips: undefined;
+  Traveller: {trip?:number} | undefined;
   Login: undefined;
   RegisterAgency: undefined;
 };
@@ -74,25 +88,32 @@ export type MainTabParamList = {
 };
 
 export type MoreStackParamList = {
+  SalesRules: {agency?:number}|undefined;
+  DocumentSettings: {agency:number};
+  Branding: {agency?:number} | undefined;
   MoreMenu: undefined;
   Users: undefined;
   UserDetail: { id: number };
   UserForm: { account?: Account } | undefined;
   Abonnements: undefined;
-  CashDay: {agency?:number;branch?:number;devise?:string} | undefined;
+  Control: {pending?:boolean;agency?:number;devise?:string} | undefined;
+  Dues: {late?:boolean;agency?:number;branch?:number;devise?:string} | undefined;
+  Budgets: {id?:number;agency?:number;branch?:number;devise?:string} | undefined;
+  CashDay: {transfers?:boolean;agency?:number;branch?:number;devise?:string} | undefined;
   Finance: undefined;
   FinanceForm: { expense: boolean; courseId?: number; agency?: number; branch?: number; devise?: string };
   Support: undefined;
   NewTicket: { niveau: 'interne' | 'motoka'; source?: number };
   SupportDetail: { id: number };
-  Parcels: { status: 'recupere' | 'recu'; code?: string } | undefined;
+  Parcels: { status: 'recupere' | 'recu' | ''; code?: string } | undefined;
   Fleet: undefined;
   Itineraries: undefined;
   ItineraryForm: { id: number } | undefined;
   MySalaries: undefined;
   DriverProfile: undefined;
   Chauffeurs: NavigatorScreenParams<ChauffeurStackParamList> | undefined;
-  Notifications: undefined;
+  Notifications: { openId?: number; identifier?: string } | undefined;
+  PushSettings: undefined;
   Profile: undefined;
   Succursales: NavigatorScreenParams<SuccursaleStackParamList> | undefined;
   SuccursaleDetail: { succursaleId: number };
@@ -114,7 +135,7 @@ export type VehiculeStackParamList = {
 };
 export type CourseStackParamList = {
   CourseList: undefined;
-  Tickets: { courseId: number };
+  Tickets: { courseId: number; reserve?: boolean };
   CourseDetail: { courseId: number };
   CourseForm:{course?:Course} | undefined;
 };
@@ -153,6 +174,9 @@ const AuthNavigator = () => {
   }, []);
   if (first === undefined) return null;
   return <AuthStack.Navigator initialRouteName={first ? 'Welcome' : 'Login'} screenOptions={{ headerShown: false }}>
+    <AuthStack.Screen name="Traveller" component={TravellerScreen}/>
+    <AuthStack.Screen name="Verification" component={PublicVerification}/>
+    <AuthStack.Screen name="PublicTrips" component={PublicTrips} />
     <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
     <AuthStack.Screen name="Login" component={LoginScreen} />
     <AuthStack.Screen name="RegisterAgency" component={RegisterAgencyScreen} />
@@ -172,10 +196,17 @@ const MoreNavigator = () => {
     >
       <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
+      {can(role,'Branding') && <MoreStackNav.Screen name="DocumentSettings" component={DocumentSettingsScreen} options={{title:'Documents commerciaux'}}/>}
+      {can(role,'Branding') && <MoreStackNav.Screen name="SalesRules" component={SalesRulesScreen} options={{title:'Règles commerciales'}}/>}
+      {can(role,'Branding') && <MoreStackNav.Screen name="Branding" component={BrandingScreen} options={{title:'Identité de l’agence'}}/>}
+      {can(role, 'CashDay') && <MoreStackNav.Screen name="Control" component={ControlScreen} options={{ title: 'Contrôle financier' }} />}
+      {can(role, 'CashDay') && <MoreStackNav.Screen name="Dues" component={DueScreen} options={{ title: 'Créances et dettes' }} />}
+      {can(role, 'CashDay') && <MoreStackNav.Screen name="Budgets" component={BudgetScreen} options={{ title: 'Budgets mensuels' }} />}
       {can(role, 'CashDay') && <MoreStackNav.Screen name="CashDay" component={CashDayScreen} options={{ title: 'Caisse journalière' }} />}
       {can(role, 'Finance') && <MoreStackNav.Screen name="Finance" component={FinanceScreen} options={{ title: 'Finances' }} />}
       {(can(role, 'FinanceForm') || can(role, 'DriverExpense')) && <MoreStackNav.Screen name="FinanceForm" component={FinanceForm}
         options={({ route }) => ({ title: route.params.expense ? 'Nouvelle dépense' : 'Nouvelle recette' })} />}
+      <MoreStackNav.Screen name="PushSettings" component={PushSettingsScreen} options={{ title: 'Notifications push' }}/>
       <MoreStackNav.Screen name="Notifications" component={NotificationScreen} options={{ title: 'Notifications' }} />
       {can(role, 'Support') && <MoreStackNav.Group>
         <MoreStackNav.Screen name="Support" component={SupportList} options={{ title: 'Support et réclamations' }} />
@@ -376,13 +407,14 @@ const MainNavigator = () => {
 };
 
 const AppNavigator = () => {
+  const navigationRef = usePushNavigation();
   const { isAuthenticated } = useAuthStore();
   React.useEffect(() => {
     if (isAuthenticated) void shouldWelcome(true);
   }, [isAuthenticated]);
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {isAuthenticated ? (
           <Stack.Screen name="Main" component={MainNavigator} />

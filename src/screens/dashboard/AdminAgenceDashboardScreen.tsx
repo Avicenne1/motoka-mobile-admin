@@ -1,3 +1,5 @@
+import {Mark} from '../../components/AgencyBrand';
+import {useBrand} from '../../stores/themeStore';
 import StatisticsPanel from './StatisticsPanel';
 
 import React from 'react';
@@ -26,6 +28,7 @@ type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 type NavigationType = BottomTabNavigationProp<MainTabParamList>;
 
 const AdminAgenceDashboardScreen = () => {
+  const brand = useBrand();
   const theme = useThemeColors();
   const { user, role } = useAuthStore();
   const local = role === 'adminSuccursale';
@@ -125,7 +128,8 @@ const AdminAgenceDashboardScreen = () => {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
-        <View>
+        {brand && <Mark name={brand.nom} uri={brand.logo} color={theme.primary}/>}
+        <View style={{flex:1,marginHorizontal:12}}>
           <Text style={[styles.greeting, { color: theme.textSecondary }]}>
             Bonjour,
           </Text>
@@ -134,7 +138,7 @@ const AdminAgenceDashboardScreen = () => {
           </Text>
           {user?.Idagence ? (
             <Text style={[styles.agenceName, { color: theme.textMuted }]}>
-              Agence #{user.Idagence}{local ? ' · ' + (succursales?.data[0]?.nom ?? 'Ma succursale') : ''}
+              {brand?.nom??('Agence #'+user.Idagence)}{local ? ' · ' + (succursales?.data[0]?.nom ?? 'Ma succursale') : ''}
             </Text>
           ) : null}
         </View>

@@ -59,6 +59,8 @@ export interface MaintenanceInput {
 }
 
 export const vehiculesApi = {
+  savePlan: (id: number, plan: import('../types/models').SeatPlan) =>
+    apiClient.put('/vehicules/' + id + '/plan-sieges', plan),
   recordMileage: (id: number, kilometrage: number) =>
     apiClient.put('/vehicules/' + id + '/kilometrage', { kilometrage }),
   async recordMaintenance(id: number, input: MaintenanceInput): Promise<Maintenance> {

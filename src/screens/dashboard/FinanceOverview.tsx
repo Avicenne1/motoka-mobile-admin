@@ -22,10 +22,11 @@ export function BalanceCard({currency,row,children}:{currency:string;row:Report[
   return <View style={[styles.card,{backgroundColor:t.surface,borderRadius:20,gap:14}]}>
     <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
       <Icon name="wallet-outline" color={t.primary} size={22}/>
-      <Text style={{color:t.textSecondary,flex:1,fontWeight:'600'}}>Solde de la période</Text>
+      <Text style={{color:t.textSecondary,flex:1,fontWeight:'600'}}>Résultat enregistré sur la période</Text>
       <Text style={{color:t.text,fontWeight:'700',backgroundColor:t.surfaceVariant,borderRadius:9,padding:7}}>{currency}</Text>
     </View>
     <Text style={{fontSize:28,fontWeight:'800',color:row.solde<0?t.error:t.text}}>{fmt(row.solde)} {currency}</Text>
+    <Text style={{color:t.textSecondary}}>Les recettes comprennent la part de l’agence sur les courses clôturées, même si des billets restent à payer.</Text>
     <View style={{flexDirection:'row',gap:3,borderRadius:5,overflow:'hidden',height:7,backgroundColor:t.border}}>
       {total>0 && <><View style={{flex:row.recettes/total,backgroundColor:t.success}}/>
         <View style={{flex:row.depenses/total,backgroundColor:t.error}}/></>}

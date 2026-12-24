@@ -1,3 +1,5 @@
+import {AgencyBadge} from '../../components/AgencyBrand';
+import { BookLink } from '../../offline/OfflineHub';
 import { roleNames } from '../../api/users';
 import { useThemeStore } from '../../stores/themeStore';
 import { useUnreadCount } from '../notifications/NotificationScreen';
@@ -23,7 +25,7 @@ interface MenuItem {
   label: string;
   description: string;
   color: string;
-  route: 'Fleet' | 'Notifications' | 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
+  route: 'SalesRules' | 'Branding' | 'Fleet' | 'Notifications' | 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
   badge?: number;
 }
 
@@ -36,6 +38,8 @@ const MoreMenuScreen = () => {
 
   const unread = useUnreadCount();
   const items: MenuItem[] = [
+    { icon:'clipboard-text-clock-outline',label:'Règles commerciales',description:'Réservations, acomptes et conditions',color:tint('#0369a1','#7dd3fc'),route:'SalesRules' },
+    { icon:'palette-outline',label:'Identité de l’agence',description:'Logo, couleurs et aperçu',color:tint('#7c3aed','#c4b5fd'),route:'Branding' },
     { icon: 'bell-outline', label: 'Notifications', description: 'Alertes et activité récente', color: tint('#a16207', '#fde047'),
       route: 'Notifications', badge: unread || undefined },
     { icon: 'receipt', label: 'Nouvelle dépense', description: 'Enregistrer une dépense de service', color: tint('#be123c', '#fda4af'), route: 'DriverExpense' },
@@ -78,7 +82,7 @@ const MoreMenuScreen = () => {
 
   const sections = [
     { title: 'Transport', routes: ['Parcels','Fleet','Itineraries','DriverExpense'] },
-    { title: 'Gestion et équipe', routes: ['Finance','Users','Succursales','Chauffeurs','Abonnements','MySalaries','DriverProfile'] },
+    { title: 'Gestion et équipe', routes: ['SalesRules','Branding','Finance','Users','Succursales','Chauffeurs','Abonnements','MySalaries','DriverProfile'] },
     { title: 'Compte et assistance', routes: ['Notifications','Support','Profile'] },
   ].map(group => ({ ...group, rows: menuItems.filter(item => group.routes.includes(item.route)) }));
 
@@ -87,6 +91,7 @@ const MoreMenuScreen = () => {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.surface }]}>
         <View style={styles.headerLeft}>
+          <AgencyBadge/>
           <Text style={[styles.headerTitle, { color: theme.text }]}>Plus</Text>
           <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
 
@@ -100,6 +105,7 @@ const MoreMenuScreen = () => {
         </TouchableOpacity>
       </View>
 
+      <BookLink/>
       {sections.filter(group => group.rows.length > 0).map(group => (
       <View key={group.title} style={[styles.section, { backgroundColor: theme.surface }]}>
         <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>

@@ -19,6 +19,7 @@ export default function TicketPayments({ row }: { row: Passager }) {
   const [target, select] = useState('all');
   const [mode, method] = useState<ModePaiementEnum>('especes');
   const [refund, reverse] = useState(false);
+  const [operator,setOperator]=useState(false);
   const [reason, explain] = useState('');
   const [input, enter] = useState('');
   const [retry, remember] = useState<Payment>();
@@ -37,7 +38,7 @@ export default function TicketPayments({ row }: { row: Passager }) {
   const action = useMutation({
     mutationFn: async (payment: Payment) => (await apiClient.post<{data: Receipt}>(url, payment)).data.data,
     onSuccess: receipt => {
-      remember(undefined); enter(''); explain(''); reverse(false);
+      remember(undefined); enter(''); explain(''); reverse(false); setOperator(false);
       Alert.alert('Opération enregistrée', receiptText(receipt, row));
     },
     onError: e => Alert.alert('Vérifiez l’historique avant de réessayer', e.message),
@@ -46,12 +47,13 @@ export default function TicketPayments({ row }: { row: Passager }) {
     },
   });
   function confirm() {
-    const details = { nature: refund ? 'remboursement' as const : 'paiement' as const, mode,
+    const details = { annulation_agence:refund && operator ? true : undefined, nature: refund ? 'remboursement' as const : 'paiement' as const, mode,
       centimes: amount, voyageur_id: person?.id, motif: refund ? reason.trim() : undefined };
     const reference = retry && JSON.stringify({ ...retry, reference: undefined }) === JSON.stringify(details)
       ? retry.reference : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     const body = { ...details, reference };
     Alert.alert(label + ' ' + money(amount) + ' ?', subject + ' · ' + methods[mode] +
+      (refund && operator?'\nAnnulation par l’agence · Ce remboursement ne supprime pas la course.':'') +
       '\nEnregistrez uniquement un mouvement déjà effectué.', [
       { text: 'Retour' }, { text: 'Confirmer', onPress: () => { remember(body); action.mutate(body); } },
     ]);
@@ -65,7 +67,7 @@ export default function TicketPayments({ row }: { row: Passager }) {
           options={[{ value: 'all', label: 'Réservation complète' }, ...(row.voyageurs ?? []).map(v =>
             ({ value: String(v.id), label: 'Siège ' + v.siege + ' · ' + (v.nom ?? 'Nom à compléter') }))]} />
         {role !== 'dispatcher' && <Action label={refund ? 'Revenir aux paiements' : 'Enregistrer un remboursement'}
-          onPress={() => { reverse(!refund); enter(''); }} />}
+          onPress={() => { reverse(!refund); setOperator(false); enter(''); }} />}
         {!person && <Text style={{ color: theme.textSecondary }}>{refund ?
           'Remboursement dans l’ordre inverse du manifeste.' : 'Paiement dans l’ordre du manifeste, jusqu’au solde de chaque siège.'}</Text>}
         <Text style={text}>{refund ? 'Remboursable' : 'À payer'} · {money(max)}</Text>
@@ -75,8 +77,12 @@ export default function TicketPayments({ row }: { row: Passager }) {
           <Action label="Utiliser le montant total" onPress={() => enter((max / 100).toFixed(2))} />
           <SelectField label="Mode de règlement" value={mode} onSelect={v => method(v as ModePaiementEnum)}
             options={Object.entries(methods).map(([value, label]) => ({ value, label }))} />
-          {refund && <FormField label="Motif du remboursement" value={reason} onChangeText={explain} required maxLength={255} />}
-          <Action label={label} danger={refund} disabled={action.isPending || !amount || amount > max || (refund && !reason.trim())}
+          {refund && row.conditions_vente?.annulation!=null && (role==='adminAgence'||role==='superAdmin') &&
+            <SelectField label="Origine de l’annulation" value={operator?'agence':'client'}
+              onSelect={v=>setOperator(v==='agence')} options={[{value:'client',label:'Demande du client'},{value:'agence',label:'Course annulée par l’agence'}]}/>}
+          {refund && operator && <Text style={{color:theme.warning}}>Exception au délai client. Justifiez la suppression prévue du départ. Après les remboursements, annulez la course.</Text>}
+          {refund && <FormField label="Motif du remboursement" value={reason} onChangeText={explain} required maxLength={operator?220:255} />}
+          <Action label={label} danger={refund} disabled={action.isPending || !amount || amount > max || (refund && (operator?reason.trim().length<3||reason.length>220:!reason.trim()))}
             onPress={confirm} />
         </>}
       </>}

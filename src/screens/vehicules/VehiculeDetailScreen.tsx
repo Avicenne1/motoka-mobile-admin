@@ -1,3 +1,4 @@
+import VehicleSeats from './VehicleSeats';
 import History, { CourseHistory } from '../../components/History';
 import type { Maintenance } from '../../types/models';
 import { DetailActions } from '../../components/DetailActions';
@@ -58,7 +59,7 @@ const VehiculeDetailScreen = () => {
   
   //const { vehiculeId } = route.params as { vehiculeId: number };
 
-  const [activeTab, setActiveTab] = useState<'info' | 'maintenance' | 'alertes' | 'courses'>(alerts ? 'alertes' : 'info');
+  const [activeTab, setActiveTab] = useState<'info' | 'seats' | 'maintenance' | 'alertes' | 'courses'>(alerts ? 'alertes' : 'info');
   React.useEffect(() => {
     if (alerts) setActiveTab('alertes');
   }, [alerts, vehiculeId]);
@@ -218,9 +219,11 @@ const VehiculeDetailScreen = () => {
         {/* Tabs */}
         <View style={{marginBottom:16,marginHorizontal:0}}>
           <ChoiceRow label="Rubrique" selected={activeTab} select={setActiveTab}
-            options={(['info', 'maintenance', 'alertes', 'courses'] as const).map(tab=>({value:tab,label:tab === 'info' ? 'Infos' : tab === 'maintenance' ? 'Entretiens' : tab === 'courses' ? 'Courses' : alertes?.length ? 'Alertes (' + alertes.length + ')' : 'Alertes'}))}/>
+            options={(['info', 'seats', 'maintenance', 'alertes', 'courses'] as const).map(tab=>({value:tab,label:tab === 'info' ? 'Infos' : tab === 'seats' ? 'Sièges' : tab === 'maintenance' ? 'Entretiens' : tab === 'courses' ? 'Courses' : alertes?.length ? 'Alertes (' + alertes.length + ')' : 'Alertes'}))}/>
         </View>
 
+        {activeTab === 'seats' && <VehicleSeats key={vehiculeId} id={vehiculeId} manage={manage}
+          capacity={Number(vehicule.capacite?.passagers ?? vehicule.capacite?.globale ?? 0)} plan={vehicule.plan_sieges}/>}
         {activeTab === 'info' && <View style={[styles.section, { backgroundColor: theme.surface }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Suivi du véhicule</Text>
           <Text style={{ color: theme.textSecondary, marginBottom: 10 }}>{[vehicule.agence?.nom, vehicule.succursale?.nom, vehicule.proprietaire?.nomChauffeur].filter(Boolean).join(' · ')}</Text>

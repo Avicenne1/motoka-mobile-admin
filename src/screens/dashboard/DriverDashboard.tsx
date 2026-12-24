@@ -1,3 +1,4 @@
+import {AgencyBadge} from '../../components/AgencyBrand';
 import React, { useState } from 'react';
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -64,6 +65,7 @@ export default function DriverDashboard() {
   }
   return <ScrollView style={{backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:14,paddingBottom:40}}
     refreshControl={<RefreshControl refreshing={pull} onRefresh={refresh} tintColor={t.primary}/>}>
+      <AgencyBadge/>
     <Text style={[heading,{fontSize:23}]}>Bonjour {user?.name}</Text>
     {schedule.isLoading ? <ListSkeleton/> : schedule.error ? <View style={card}>
       <Text style={heading}>Planning indisponible</Text>

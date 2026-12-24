@@ -32,7 +32,30 @@ export interface CreateChauffeurResponse {
   email: string;
 }
 
+export type RatedTrip = {
+  Idcource: number; nomCourse: string; AdresseDepart: string; AdresseArrive: string;
+  arrivee_confirme_le: string | null; note: number | null; commentaire: string | null;
+};
+export type ReviewFilter = 'toutes' | 'attente' | 'notees';
+export type DriverReport = {
+  stats: { total: number; notes: number; moyenne: string | number | null; mesures: number; ponctuels: number };
+  semaines: number[];
+  perimetre: 'agence' | 'succursale';
+  classement: { id: number; name: string; notes: number; moyenne: number | string }[];
+  historique: { data: RatedTrip[]; last_page: number; total: number };
+};
+
 export const chauffeursApi = {
+  async performance(accountId: number, filtre: ReviewFilter = 'toutes', page = 1) {
+    return (await apiClient.get<DriverReport>('/admin/chauffeurs/' + accountId + '/performance',
+      { params: { filtre, page } })).data;
+  },
+
+  async evaluate(accountId: number, course: number, note: number, comment: string) {
+    await apiClient.post('/admin/chauffeurs/' + accountId + '/courses/' + course + '/evaluation',
+      { note, commentaire: comment.trim() || null });
+  },
+
   getAll: async (page = 1, statut?: StatutChauffeurEnum | 'incomplet', q?: string, Idagence?: number): Promise<PaginatedResponse<ChauffeurUser>> => {
     try {
       const response = await apiClient.get('/admin/chauffeurs', { params: { page, statut, q, Idagence } });

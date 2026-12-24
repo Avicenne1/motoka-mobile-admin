@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { coursesApi } from '../../api/courses';
+import { signal, useJournal } from '../../offline/journal';
 import type { Course } from '../../types/models';
 import { useThemeColors } from '../../stores/themeStore';
 import { Action } from '../users/shared';
@@ -12,14 +12,18 @@ export default function DriverSignal({trip}:{trip:Course}) {
   const t = useThemeColors();
   const client = useQueryClient();
   const current = driverStep(trip);
+  const pending = useJournal(s => s.operations.find(op => op.kind === 'signal' && op.trip === trip.Idcource && op.step === current?.step));
   const report = useMutation({
-    mutationFn: (step:'depart'|'arrivee') => coursesApi.signal(trip.Idcource,step),
+    mutationFn: (step:'depart'|'arrivee') => signal(trip.Idcource,step),
     onError:e=>Alert.alert('Signalement impossible',e.message),
     onSettled:()=>Promise.all([['courses'],['course',trip.Idcource],['chauffeur-courses']]
       .map(queryKey=>client.invalidateQueries({queryKey}))),
   });
   if (!current) return null;
-  if (current.sent || report.isSuccess && report.variables === current.step) {
+  if (pending) return <Text onPress={() => useJournal.setState({ visible: true })} style={{ color: t.warning, padding: 12 }}>
+    {pending.error ? 'Signalement à vérifier' : 'Signalement en attente de synchronisation'} · Voir
+  </Text>;
+  if (current.sent || report.data === 'sent' && report.variables === current.step) {
     return <View accessibilityLiveRegion="polite" style={{flexDirection:'row',alignItems:'center',gap:12,
       padding:14,borderRadius:14,backgroundColor:t.background}}>
       <Icon name="clock-check-outline" color={t.primary} size={26}/>

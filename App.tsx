@@ -1,5 +1,8 @@
+import {AgencyProvider} from './src/components/AgencyBrand';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { OfflineHub } from './src/offline/OfflineHub';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Button, StatusBar, Text, View } from 'react-native';
+import { useColorScheme, ActivityIndicator, Button, StatusBar, Text, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AppNavigator from './src/navigation/AppNavigator';
 import { useThemeStore, useThemeColors } from './src/stores/themeStore';
@@ -10,7 +13,11 @@ const queryClient = new QueryClient({
 });
 
 export default function App() {
-  const { isDark } = useThemeStore();
+  const { isDark,theme:mode,setTheme } = useThemeStore();
+  const scheme=useColorScheme();
+  useEffect(()=>{
+    if(mode==='system' && scheme && isDark!==(scheme==='dark')) setTheme('system');
+  },[scheme,mode,isDark,setTheme]);
   const theme = useThemeColors();
   const { restoring, restoreError, restoreSession, clearSession } = useAuthStore();
   useEffect(() => {
@@ -22,8 +29,9 @@ export default function App() {
   }, [restoreSession]);
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <SafeAreaProvider><QueryClientProvider client={queryClient}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <OfflineHub/>
       {restoring || restoreError ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: 32, gap: 16, backgroundColor: theme.background }}>
           {restoring ? <ActivityIndicator size="large" color={theme.primary} /> : <>
@@ -32,7 +40,7 @@ export default function App() {
             <Button title="Oublier cette session" onPress={clearSession} />
           </>}
         </View>
-      ) : <AppNavigator />}
-    </QueryClientProvider>
+      ) : <AgencyProvider><AppNavigator /></AgencyProvider>}
+    </QueryClientProvider></SafeAreaProvider>
   );
 }

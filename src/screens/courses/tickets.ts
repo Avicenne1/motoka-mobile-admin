@@ -11,7 +11,7 @@ export function ticketSummary(course: CourseDetail) {
   const issued = rows.filter(p => p.billet);
   return {
     seats,
-    remaining: Math.max(0, (course.capacite_sieges ?? 0) - seats),
+    remaining: Math.max(0, (course.capacite_sieges ?? 0) - seats - (course.plan_sieges?.bloques?.length ?? 0)),
     issuedSeats: issued.reduce((sum, p) => sum + p.nombre_sieges, 0),
     total: issued.filter(p => p.devise === 'CDF').reduce((sum, p) => sum + ticketCents(p), 0) / 100,
     allIssued: rows.length > 0 && rows.every(p => p.billet && p.devise === 'CDF' && p.tarif_unitaire != null),

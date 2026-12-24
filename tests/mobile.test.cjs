@@ -672,3 +672,236 @@ test('Présentation au premier lancement, session restaurée et déconnexion', a
   assert.equal(await shouldWelcome(false), false);
   legacy.delete(key);
 });
+
+test('Plan des sièges, groupes, paiement individuel, annulation et édition', () => {
+  const { seatStates, defaultLayout } = require('../src/screens/courses/seatStates');
+  const { ticketSummary } = require('../src/screens/courses/tickets');
+  const group = { Idpassager: 1, sieges: [1,3], billet: 'MTK', nombre_sieges: 2,
+    tarif_unitaire: 500, tarif_paye: 500, voyageurs: [{siege:1,paye_centimes:50000},{siege:3,paye_centimes:0}] };
+  const rows = [group, {Idpassager:2,sieges:[4],nombre_sieges:1}, {sieges:[5],annule_le:'2026-12-23'}];
+  assert.deepEqual([...seatStates(rows)], [[1,'paid'],[3,'issued'],[4,'reserved']]);
+  assert.deepEqual([...seatStates(rows,1)], [[4,'reserved']]);
+  assert.equal(ticketSummary({capacite_sieges:5,plan_sieges:{bloques:[2]},passagers:rows}).remaining,1);
+  assert.deepEqual([4,15,50].map(defaultLayout),['1+1','1+2','2+2']);
+});
+
+test('Les appels voyageurs isolent les jetons du personnel et du client', async () => {
+  const { travellerApi } = require('../src/api/traveller');
+  const { searchTrips } = require('../src/api/publicTrips');
+  const original = apiClient.defaults.adapter;
+  const headers = apiClient.defaults.headers.common;
+  const previous = headers.Authorization;
+  const requests = [];
+  try {
+    headers.Authorization = 'Bearer staff';
+    apiClient.defaults.adapter = async config => {
+      requests.push(config.headers.toJSON().Authorization);
+      return {data:{}, status:200, statusText:'OK',headers:{},config};
+    };
+    await travellerApi.connect('guest@example.org','password');
+    await travellerApi.profile('guest');
+    await searchTrips({depart:'',arrivee:'',date:'',tri:'heure'},1);
+    await apiClient.get('/me');
+    assert.deepEqual(requests,[undefined,'Bearer guest',undefined,'Bearer staff']);
+  } finally {
+    apiClient.defaults.adapter = original;
+    if (previous) headers.Authorization = previous;
+    else delete headers.Authorization;
+  }
+});
+
+test('Une reprise de paiement guichet conserve sa référence et son montant en centimes', async () => {
+  const { passagersApi } = require('../src/api/passagers');
+  const original = apiClient.defaults.adapter;
+  const calls = [];
+  try {
+    apiClient.defaults.adapter = async config => {
+      calls.push([config.url,JSON.parse(config.data)]);
+      return {data:{},status:201,statusText:'Created',headers:{},config};
+    };
+    await passagersApi.collectAtCounter(42,500000);
+    await passagersApi.collectAtCounter(42,500000);
+    assert.deepEqual(calls[0],['/passagers/42/reglements',{
+      reference:'guichet-42',guichet:true,nature:'paiement',mode:'especes',centimes:500000,
+    }]);
+    assert.deepEqual(calls[1],calls[0]);
+  } finally {apiClient.defaults.adapter = original;}
+});
+
+test('Billet individuel avec le jeton voyageur et contrôle du PDF', async () => {
+  const { travellerTicket } = require('../src/api/documents');
+  const original = apiClient.defaults.adapter;
+  let body = '%PDF-1.7';
+  try {
+    apiClient.defaults.adapter = async config => {
+      assert.equal(config.url, '/voyageur/reservations/7/billets/23');
+      assert.equal(config.headers.Authorization, 'Bearer voyageur');
+      return {data:Uint8Array.from(Buffer.from(body)).buffer,status:200,statusText:'OK',headers:{},config};
+    };
+    assert.equal(Buffer.from(await travellerTicket('voyageur',7,23)).toString(),body);
+    body = '<html>';
+    await assert.rejects(travellerTicket('voyageur',7,23), /Document invalide/);
+  } finally {
+    apiClient.defaults.adapter = original;
+  }
+});
+
+test('Portefeuille limité à la session, au serveur et aux billets à venir',()=>{
+  const {restoreWallet}=require('../src/api/wallet');
+  const row={id:1,etat:'confirmee',depart_le:'2099-05-02T00:00:00Z',voyageurs:[{billet:'MTK',embarque:false}]};
+  const raw=JSON.stringify({updated:Date.now(),token:'t',server:'a',rows:[
+    row,{...row,id:2,etat:'annulee'},{...row,id:3,depart_le:'2000-05-02T00:00:00Z'},
+    {...row,id:4,voyageurs:[{billet:'MTK',embarque:true}]},{...row,id:5,depart_le:'2099-05-01T00:00:00Z'}
+  ]});
+  assert.deepEqual(restoreWallet(raw,'t','a').rows.map(r=>r.id),[5,1]);
+  assert.equal(restoreWallet(raw,'other','a'),undefined);
+  assert.equal(restoreWallet(raw,'t','b'),undefined);
+  assert.equal(restoreWallet('{','t','a'),undefined);
+});
+
+test('Compte à rebours du prochain départ en heure de Lubumbashi',()=>{
+  const {countdown}=require('../src/api/wallet');
+  const departure='2026-12-25T08:00:00+02:00';
+  const start=Date.parse('2026-12-25T06:00:00Z');
+  assert.equal(countdown(departure,start-90060000),'Dans 1 j 1 h 1 min');
+  assert.equal(countdown(departure,start-1000),'Dans 1 min');
+  assert.equal(countdown(departure,start),'Heure de départ atteinte');
+});
+
+test('Alertes de paiement, émission, report et suppression de la réservation',()=>{
+  const {notices,reminders}=require('../src/api/travelAlerts');
+  const now=Date.parse('2026-12-23T07:00Z');
+  const trip={id:7,depart:'Beni',arrivee:'Goma',depart_le:'2026-12-25T07:00Z',echeance_le:'2026-12-24T07:00Z'};
+  const pending=notices([trip],[],now);
+  assert.equal(reminders(pending,now)[0].date,now+23*3600000);
+  const paid=notices([{...trip,echeance_le:null}],pending,now);
+  assert.equal(paid[0].title,'Billet émis');
+  assert.deepEqual(reminders(paid,now).map(r=>r.date),[now+46*3600000,now+47.5*3600000]);
+  const moved=notices([{...trip,depart_le:'2026-12-26T07:00Z',echeance_le:null}],paid,now);
+  assert.equal(moved[0].changed,true);
+  assert.deepEqual(notices([],moved,now),[]);
+  assert.deepEqual(reminders(paid,now+48*3600000),[]);
+});
+
+test('Récupération anonyme dans les deux espaces',async()=>{
+  const {recovery}=require('../src/api/recovery');
+  const original=apiClient.defaults.adapter;
+  const calls=[];
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.ok(!config.headers.Authorization);
+      calls.push([config.url,JSON.parse(config.data)]);
+      return {data:{},status:202,statusText:'Accepted',headers:{},config};
+    };
+    for(const space of ['professionnel','voyageur']) {
+      await recovery.request(space,' client@example.org ');
+      await recovery.reset(space,'client@example.org','123456','example123','example123');
+      assert.deepEqual(calls.shift(),['/mot-de-passe/code',{espace:space,email:'client@example.org'}]);
+      assert.deepEqual(calls.shift(),['/mot-de-passe/reinitialiser',{espace:space,email:'client@example.org',
+        code:'123456',password:'example123',password_confirmation:'example123'}]);
+    }
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('Consultation publique sans jeton, QR étranger et code de retrait refusés localement',async()=>{
+  const {verify}=require('../src/api/verification');
+  const original=apiClient.defaults.adapter;
+  const sent=[];
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.url,'/public/verification');
+      assert.ok(!config.headers.Authorization);
+      const {reference}=JSON.parse(config.data);
+      sent.push(reference);
+      const data=reference.startsWith('MTK-')?{type:'billet',etat:'valide'}:{type:'colis',etat:'disponible'};
+      return {data,status:200,statusText:'OK',headers:{},config};
+    };
+    await assert.rejects(verify('123456'));
+    await assert.rejects(verify('https://example.org'));
+    await verify(' mot-aabbcc112233 ');
+    await verify('MTK-ABCD1234ABCD1234');
+    assert.deepEqual(sent,['MOT-AABBCC112233','MTK-ABCD1234ABCD1234']);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('WhatsApp reçoit uniquement la référence publique du colis',()=>{
+  const {parcelMessage}=require('../src/api/verification');
+  assert.equal(parcelMessage('MOT-123456ABCDEF'),'whatsapp://send?text=MOT-123456ABCDEF');
+  for(const value of ['123456','MTK-1234567890ABCDEF','MOT-123456ABCDEF&phone=1234'])
+    assert.throws(()=>parcelMessage(value));
+});
+
+test('Tous les colis réessaie une page tronquée sans perdre la pagination',async()=>{
+  const {colisApi}=require('../src/api/colis');
+  const original=apiClient.defaults.adapter;
+  let calls=0;
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.params.compact,1);
+      assert.equal(config.params.page,2);
+      assert.equal(config.params.statut,undefined);
+      const data=++calls===2?{data:{data:[{Idcolis:5}],total:21,current_page:2,last_page:2}}:'{"data":';
+      return {data,status:200,statusText:'OK',headers:{},config};
+    };
+    const page=await colisApi.getAll(2);
+    assert.equal(page.current_page,2);
+    assert.equal(page.data[0].Idcolis,5);
+    await assert.rejects(colisApi.getAll(2),/Réponse incomplète/);
+    assert.equal(calls,4);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('Transferts de caisse soumis au guichet et à un second agent',()=>{
+  const {availableActions}=require('../src/api/cashTransfers');
+  const row={origine:1,destination:2,envoi_par:10,etat:'envoye'};
+  assert.deepEqual(availableActions(row,2,false,10),[]);
+  assert.deepEqual(availableActions(row,1,false,11),[]);
+  assert.deepEqual(availableActions(row,2,false,11),['confirmer','refuser']);
+  assert.deepEqual(availableActions({...row,destination:null},undefined,true,11),['confirmer','refuser']);
+  assert.deepEqual(availableActions({...row,etat:'demande'},1,false,11),['envoyer']);
+  assert.deepEqual(availableActions({...row,etat:'refuse'},1,false,11),['retour']);
+  assert.deepEqual(availableActions({...row,etat:'recu'},2,false,11),[]);
+});
+
+test('Agency themes preserve readable button fills and manager-only editing',()=>{
+  const {accent,luminance,palettes}=require('../src/stores/brandColors');
+  for(const hex of [...palettes.map(p=>p[1]),'#FFFFFF','#000000','#FFFA00','#00FF00','invalid']){
+    for(const dark of [true,false]){
+      const {primary,primaryDark}=accent(hex,dark);
+      for(const fill of [primary,primaryDark]) {
+        assert.match(fill,/^#[a-f0-9]{6}$/i);
+        assert.ok(1.05/(luminance(fill)+0.05)>=4.5,fill);
+      }
+      if(dark) assert.ok(luminance(primary)>0.16);
+    }
+  }
+  for(const role of ['superAdmin','adminAgence']) assert.equal(can(role,'Branding'),true);
+  for(const role of ['adminSuccursale','chauffeur','dispatcher']) assert.equal(can(role,'Branding'),false);
+});
+
+test('Document previews send drafts only to the preview endpoint and require PDF bytes',async()=>{
+  const {previewDocument}=require('../src/api/documents');
+  const previous=apiClient.defaults.adapter;
+  try {
+    const textes={merci:'Merci de voyager avec nous'};
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.method,'post');
+      assert.equal(config.url,'/agences/24/documents/apercu');
+      assert.deepEqual(JSON.parse(config.data),{type:'recu-colis',textes});
+      assert.equal(config.responseType,'arraybuffer');
+      return {data:Buffer.from('%PDF-example')};
+    };
+    assert.equal(Buffer.from(await previewDocument(24,'recu-colis',textes)).toString(),'%PDF-example');
+    apiClient.defaults.adapter=async()=>({data:Buffer.from('<html>')});
+    await assert.rejects(previewDocument(24,'billet',textes),/invalide/);
+  } finally {apiClient.defaults.adapter=previous;}
+});
+
+test('Agency terms show the deposit rounded up to cents and a zero minute cutoff',()=>{
+  const {minimum,ruleLines}=require('../src/api/salesRules');
+  assert.equal(minimum(2500000,30),750000);
+  assert.equal(minimum(101,25),26);
+  assert.equal(minimum(101),101);
+  assert.match(ruleLines({acompte:30,embarquement:0}).join(' '),/30 %.*au départ/);
+  assert.ok(can('adminAgence','SalesRules') && !can('adminSuccursale','SalesRules'));
+});

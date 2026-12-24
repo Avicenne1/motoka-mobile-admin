@@ -19,7 +19,7 @@ Utiliser un environnement Node.js avec npm compatible avec Expo SDK 56. Le proje
 | Navigateur sur le poste Laravel | `http://127.0.0.1:8000/api` pour le client web |
 
 ```powershell
-npx expo start -c
+npx expo start --go -c
 ```
 
 Ouvrir Expo Go ou utiliser la touche `a` pour Android. Le QR code Metro concerne le JavaScript de l’application. Les appels de données utilisent le port du serveur Laravel. Redémarrer Expo après une modification de l’URL. Les variables `EXPO_PUBLIC_*` sont visibles dans le client.
@@ -40,7 +40,7 @@ Les lignes suivent l’évolution fonctionnelle depuis les premières correction
 | Consolidation | Gestion locale, départ automatique selon la succursale, signalements chauffeur, confirmations aux deux extrémités, dépenses chauffeur | [Formulaire](src/screens/courses/CourseFormScreen.tsx), [suivi](src/screens/courses/CourseDetailScreen.tsx) |
 | Étape 17 | Support interne, assistance Motoka, transmission résumée, attribution, conversation et clôture | [Support](src/screens/support/Support.tsx) |
 
-Les notifications de l’étape 18 sont accessibles via **Plus → Notifications**. Le [client API](src/api/notifications.ts) et [l’écran](src/screens/notifications/NotificationScreen.tsx) permettent de consulter les alertes, d’ouvrir les dossiers et de marquer les messages comme lus. La réception se fait dans l’application, sans envoi système lorsque celle-ci est fermée.
+Les notifications de l’étape 18 sont accessibles via **Plus → Notifications**. Le [client API](src/api/notifications.ts) et [l’écran](src/screens/notifications/NotificationScreen.tsx) permettent de consulter les alertes, d’ouvrir les dossiers et de marquer les messages comme lus.
 
 ## Conseils pour le web
 
@@ -57,7 +57,7 @@ Utiliser `npm ci` avec le fichier de verrouillage du dépôt. La configuration a
 npm audit
 npx tsc --noEmit
 node --test tests/dependencies.test.cjs
-node --test tests/mobile.test.cjs
+node --test tests/mobile.test.cjs tests/offline.test.cjs
 node --test tests/course.integration.cjs
 ```
 
@@ -155,3 +155,148 @@ Les charges communes ne sont pas ventilées arbitrairement. Elles figurent dans 
 Depuis la connexion, choisir **Créer mon agence**, renseigner l’agence et son premier administrateur, puis confirmer le code reçu par e-mail. Le récapitulatif utilise les tarifs et quotas Starter de l’API. Après création, le tableau de bord propose les premières démarches jusqu’à la première course. La planification nécessite deux succursales distinctes.
 
 En développement avec `MAIL_MAILER=log`, le code est écrit dans le journal Laravel. La livraison réelle exige un transport de messagerie configuré sur le serveur. Voir la [documentation API](src/documentation.md).
+
+## Travail hors connexion
+
+Dans la fiche course, choisir **Télécharger pour le trajet**. Les copies sont disponibles dans **Plus → Hors connexion** durant 24 heures, dans la limite de 15 courses. Le stockage sécurisé distingue compte, rôle, agence et succursale. Seules les listes renvoyées par le serveur sont disponibles. Aucun code de validation, billet ou numéro de téléphone n’est conservé dans les copies.
+
+Le chauffeur peut signaler une étape et enregistrer une dépense en espèces depuis la copie. Actualiser la copie après confirmation du départ pour accéder au signalement d’arrivée. La file accepte 50 opérations. La synchronisation vérifie le compte auprès de l’API au retour au premier plan et toutes les 30 secondes pendant l’utilisation. Une opération refusée reste visible pour vérification. Les envois en attente survivent à la déconnexion et reprennent avec le même compte et la même affectation. Ne pas désinstaller l’application avant leur transmission.
+
+Après un redémarrage sans serveur, ouvrir le bandeau hors connexion. L’accès local nécessite une session précédemment validée depuis moins de 24 heures. Les autres écrans restent protégés par la vérification en ligne.
+
+## Notifications push (étape 31)
+
+Depuis **Plus → Notifications → Réglages**, chaque utilisateur peut activer son appareil et choisir les catégories à recevoir sur tous ses appareils. Les alertes internes restent accessibles dans Expo Go. Une ouverture depuis une notification système recharge le détail avec la session courante.
+
+Pour tester les envois, installer `npx expo install expo-dev-client`, renseigner `EXPO_PUBLIC_EAS_PROJECT_ID`, puis configurer les identifiants de la plateforme dans EAS. Après cette installation, utiliser `npm run android` pour continuer à ouvrir Expo Go. L’identifiant Android par défaut est `com.motoka.admin` et peut être remplacé via `MOTOKA_ANDROID_PACKAGE`.
+
+- Android nécessite `MOTOKA_ANDROID_PACKAGE`, le fichier local `google-services.json` ou son chemin via `GOOGLE_SERVICES_JSON`, et les identifiants FCM v1 côté EAS.
+- iOS nécessite `MOTOKA_IOS_BUNDLE_ID` et les identifiants APNs.
+
+Construire et installer le [client de développement Expo](https://docs.expo.dev/push-notifications/push-notifications-setup/) avec le profil `development`, puis lancer `npm run start:dev`. Activer les notifications sur deux sessions de test, mettre les applications en arrière-plan et créer une nouvelle alerte. Vérifier son ouverture, puis désactiver la catégorie et vérifier que les alertes suivantes restent dans la boîte interne.
+
+## Évaluation des chauffeurs (étape 33)
+
+Après `php artisan migrate` côté serveur, ouvrir **Plus → Chauffeurs → Fiche du chauffeur → Performance**. Choisir **À noter**, sélectionner les étoiles et confirmer. Une seule évaluation administrative est autorisée par course terminée. Le même écran affiche les commentaires, la ponctualité, l’activité des quatre dernières semaines et le classement du périmètre administré.
+
+## Plan des sièges (étape 34)
+
+Appliquer `php artisan migrate` sur le serveur. Dans **Véhicules → Fiche du véhicule → Sièges**, choisir la disposition et toucher les numéros à bloquer avant d’enregistrer. Dans la billetterie de la course, ouvrir **Voir le plan des sièges** ou sélectionner les sièges dans l’ordre des voyageurs pendant une réservation. L’attribution automatique ignore aussi les sièges bloqués.
+
+## Réservation administrative (étape 35)
+
+**Courses → Réserver** affiche les départs et les places disponibles. Choisir les sièges, renseigner les voyageurs et sélectionner le délai d’émission du billet. Le mobile propose 30 minutes par défaut. Une réservation sans limite reste active jusqu’à son traitement.
+
+Appliquer `php artisan migrate`. Le planificateur Laravel exécute `reservations:expirer` chaque minute. Pour tester uniquement les échéances en local, lancer `php artisan reservations:expirer`. L’ouverture de la fiche course et les opérations de billetterie contrôlent aussi les échéances. Les billets émis sont préservés.
+
+## Recherche publique de voyages (étape 36A)
+
+Après `php artisan migrate`, les anciennes courses restent privées. Pour publier un départ, ouvrir le formulaire de course avec un compte administrateur, sélectionner les deux succursales, choisir un départ futur et activer **Publier le voyage**. Renseigner le tarif passager sur l’itinéraire pour permettre la comparaison. Désactiver la publication pour retirer le voyage.
+
+Depuis l’accueil ou la connexion, **Trouver un voyage** permet de rechercher par ville et par date, puis de comparer les départs par horaire ou tarif. La recherche publique est en lecture seule. La réservation nécessite un compte voyageur.
+
+## Compte voyageur et réservation autonome (étape 36B)
+
+Appliquer `php artisan migrate` et maintenir le planificateur des expirations actif. Depuis **Trouver un voyage**, choisir un départ publié avec tarif passager et places disponibles. **Réserver** ouvre la connexion ou la création du compte voyageur. Sélectionner les sièges et renseigner un nom par place.
+
+**Mes voyages et billets** affiche les dossiers du compte, les QR individuels et le profil. Les paiements restent gérés en agence.
+
+## Paiement au guichet (étape 37)
+
+Après `php artisan migrate`, les nouvelles réservations en ligne restent valables jusqu’à deux heures avant le départ par défaut. Choisir la marge dans le formulaire de la course publiée. Le voyageur voit le guichet, sa référence et la date limite en heure de Lubumbashi. Les anciennes réservations conservent leur échéance.
+
+Dans **Passagers et billets → À encaisser**, rechercher la référence du client. Après réception en espèces du montant choisi, au moins égal au minimum convenu, confirmer l’encaissement une seule fois. Chaque voyageur reçoit alors son billet dans **Mes voyages**. Aucun appel ni transfert Mobile Money n’est requis. Maintenir le planificateur Laravel actif pour libérer les places impayées à l’échéance.
+
+## Billet individuel
+
+Dans **Mes voyages**, ouvrir la réservation puis choisir le passager pour afficher son QR et partager ou imprimer son billet A5. Sur Android, « Enregistrer le PDF » permet de choisir un dossier. Sur iOS, utiliser le menu de partage. Chaque passager a sa propre référence, même pour une réservation groupée.
+
+L’espace voyageur utilise `GET /api/voyageur/reservations/{id}/billets/{person}` avec le jeton du titulaire et l’identifiant individuel `voyageurs[].id`. Les horaires sont affichés à l’heure de Lubumbashi. Télécharger un billet ne déclenche aucun paiement ni nouvel enregistrement d’embarquement.
+
+## Portefeuille hors connexion
+
+Ouvrir **Mes voyages** en ligne et attendre la confirmation de disponibilité hors connexion. L’application conserve dans Expo SecureStore les réservations à venir de la session et du serveur courants. En cas de coupure, rouvrir **Espace voyageur** pour présenter un QR. La copie disparaît à la déconnexion et les billets sont masqués à l’heure prévue du départ. En cas de retard ou de changement, actualiser en ligne.
+
+Le PDF distingue le tarif, le paiement et le solde du siège des totaux de la réservation groupée. Enregistrer le PDF avant la coupure pour l’ouvrir ensuite avec le lecteur du téléphone. Les PDF exportés restent dans le dossier choisi après la déconnexion.
+
+## Accueil voyageur
+
+Le prochain départ avec un billet disponible apparaît en tête, avec un compte à rebours et un bouton par passager. Les trois dernières réservations mènent à **Mes voyages**. Une recherche de trajet conserve son accès direct à la réservation.
+
+**Se déconnecter** reste dans l’en-tête, même hors connexion. Après confirmation, la session et le portefeuille locaux sont supprimés. Si le serveur est inaccessible, la révocation distante ne peut pas être confirmée. Les PDF exportés restent dans les fichiers du téléphone.
+
+## Alertes et profil voyageur
+
+Les alertes utilisent `GET /api/voyageur/reservations?wallet=1` pour synchroniser les réservations en attente et les billets actifs. Les reports sont détectés par comparaison avec la dernière synchronisation de cette session. La version installée propose des rappels locaux facultatifs à 2 h et 30 min du départ et 1 h avant l’échéance du guichet. Ouvrir l’espace voyageur en ligne pour mettre à jour les rappels après un changement. Expo Go affiche les alertes internes.
+
+Le profil donne accès au thème de l’application et au changement de mot de passe via `PUT /api/voyageur/mot-de-passe`. La session courante est conservée. Les autres sessions sont révoquées côté serveur.
+
+## Mot de passe oublié
+
+Les deux formulaires de connexion proposent une récupération par code e-mail à six chiffres. Le code est lié à l’espace choisi et expire après dix minutes ou cinq erreurs. Après succès, se reconnecter avec le nouveau mot de passe. Les sessions du compte concerné sont révoquées.
+
+Le backend requiert un cache persistant partagé et un transport e-mail configuré. En développement local, `MAIL_MAILER=log` écrit les messages dans les journaux Laravel et ne livre aucun e-mail. Réserver cette configuration aux données de test. Pour une livraison réelle, configurer `MAIL_MAILER=smtp`, les paramètres du fournisseur et l’expéditeur, puis actualiser la configuration Laravel. Voir la section « Récupération de compte sans connexion » de la documentation API.
+
+## Suivi public des colis et vérification des billets
+
+Choisir **Suivre un colis ou vérifier un billet** depuis la connexion, l’accueil ou la recherche de voyages. Scanner le QR du bordereau ou du billet, ou saisir la référence complète. Une connexion Internet est nécessaire. Le suivi utilise `POST /api/public/verification` sans jeton. La consultation ne déclenche ni retrait ni embarquement. Garder le QR du billet confidentiel et réserver le code de retrait au guichet.
+
+## Destination et partage des colis
+
+Après déploiement du backend, exécuter `php artisan migrate`. La migration reprend les destinations connues à partir des réceptions et des courses non annulées. Les nouveaux colis nécessitent une destination dans la même agence. Depuis une course, le formulaire reprend directement ses succursales.
+
+Dans **Colis → En attente d’envoi**, choisir une course du même trajet puis confirmer. Le bouton WhatsApp prépare uniquement la référence publique du colis. Le choix du contact et la confirmation de l’envoi restent à la personne qui partage.
+
+## Intelligence financière et rentabilité — phase A
+
+Appliquer les migrations du backend avec `php artisan migrate`. Sur **Nouveau colis**, choisir le payeur. Le destinataire règle à l’arrivée, l’expéditeur paie au dépôt et le paiement partagé permet de saisir un acompte. Un colis gratuit ne génère aucun encaissement.
+
+Dans **Colis**, ouvrir les règlements pour solder le transport, consulter l’historique, générer les reçus PDF ou enregistrer un remboursement autorisé. Le paiement intégral précède la remise. Les anciens colis actifs à vérifier nécessitent une reprise justifiée par un administrateur. Cette reprise ne crée aucun mouvement de caisse. Les paiements externes sont enregistrés manuellement. Voir la documentation API pour les devises, les autorisations et les contrôles de caisse.
+
+## Intelligence financière et rentabilité — phase B
+
+Appliquer la migration `2026_12_23_000010_trip_reconciliation` avec `php artisan migrate` avant la mise à jour des clients. Dans **Courses → Paiement**, le prix retenu se compare aux billets émis et au fret. Le détail sépare les montants payés et restant dus par devise. Une différence de tarif, des USD ou un ancien paiement inconnu demandent une justification avant de confirmer l’arrivée.
+
+La clôture conserve une copie du bilan. Les paiements ultérieurs mettent à jour la situation courante. Pour les courses suivies, la part agence reste dans le journal sans nouvel encaissement en caisse. Les clients doivent transmettre la version du bilan affiché. Voir la phase B de la documentation API.
+
+## Intelligence financière et rentabilité — phase C
+
+Appliquer `php artisan migrate` côté serveur. Dans **Finances → Caisse → Transferts**, sélectionner la devise et la succursale. Le siège peut demander un reversement. La succursale peut envoyer des espèces à une autre succursale de la même agence ou au siège. Utiliser **En cours** pour traiter une demande existante. Un second agent confirme les fonds effectivement reçus.
+
+En cas de refus, les espèces restent en transit jusqu’à la confirmation du retour par le guichet de départ. La caisse concernée doit être ouverte pour chaque entrée ou sortie. Les montants sont visibles dans les rapports et les exports sans gonfler les recettes. Voir la phase C de la documentation API.
+
+## Intelligence financière et rentabilité — phase D
+
+Dans Finances → Caisse → Chauffeurs, choisir une succursale de départ puis un chauffeur. Les comptes cumulent les parts de course en CDF, les avances, les versements et les restitutions. La marge estimée exclut les frais généraux et le salaire fixe. Les commissions salariales restent dans la paie mensuelle.
+
+Appliquer la migration `2026_12_23_000012_driver_accounts` sur le serveur avant la mise à jour mobile. Rapprocher les parts historiques déjà versées avec les justificatifs et utiliser « Déjà perçu hors caisse » avant de régler un solde. Les écritures en espèces nécessitent une caisse ouverte. Voir la phase D de la documentation API.
+
+## Pilotage financier — phase E
+
+Ouvrir Finances → Bilan → Analyser la rentabilité. La vue Priorités signale les courses déficitaires, les dépenses à contrôler et les charges sans course. Par mois montre les résultats mensuels de la sélection. Le classement compare les courses, véhicules, itinéraires ou succursales selon le résultat et affiche le ratio résultat / recettes. Les alertes reposent sur la médiane du poste dans la période et la devise sélectionnées. Voir la phase E de la documentation API.
+
+## Budgets mensuels — phase F
+
+Appliquer la migration `2026_12_23_000013_monthly_budgets` avant de déployer le code qui enregistre les dépenses. Ouvrir Finances → Bilan → Budgets mensuels et choisir la succursale, le mois et la devise. Les six enveloppes déterminent le budget global. Les alertes à 80 % et 100 % ne bloquent aucune dépense. La projection du mois courant repose sur le rythme moyen de dépense. Les charges enregistrées au siège sans succursale sont exclues. Voir la phase F de la documentation API.
+
+## Créances et dettes — phase G
+
+Appliquer la migration `2026_12_24_000014_supplier_debts` et activer le planificateur Laravel pour les alertes de 08 h 15, heure de Lubumbashi. Dans Finances → Bilan → Créances et dettes, suivre les billets émis et les colis impayés, enregistrer les factures par succursale et régler les fournisseurs en espèces. Chaque règlement crée une dépense. Ne pas ressaisir ce paiement dans le journal. Voir la phase G de la documentation API.
+
+La connexion mobile propose deux onglets. Équipe regroupe la connexion professionnelle, la récupération de compte et la création d’agence. Voyageur regroupe la recherche de départs, les billets, le suivi des colis et la vérification publique.
+
+## Contrôle financier — phase H
+
+Appliquer la migration `2026_12_24_000015_financial_control` avant le déploiement. Dans Finances → Bilan → Contrôle financier, consulter les écritures, les doublons possibles et les demandes. Les administrateurs centraux gèrent les plafonds individuels par opération et devise. Aucune limite n’est fixée par défaut. Le dépassement d’un plafond pour une dépense manuelle produit une demande HTTP 202 sans écriture comptable. Les décisions et les annulations sont tracées à partir de la migration. Voir la phase H de la documentation API pour les limites et les circuits concernés.
+
+## Identité visuelle — phase I
+
+Dans Plus → Identité de l’agence, un administrateur d’agence peut choisir un logo et une couleur, puis vérifier le rendu clair et sombre avant enregistrement. Le super administrateur sélectionne d’abord une agence. Les autres membres de l’équipe bénéficient de l’identité publiée. Les prochains documents utilisent les mêmes ressources. Le stockage privé des logos et la colonne couleur_primaire existante sont réutilisés. Voir la phase I de la documentation API.
+
+## Documents commerciaux — phase J
+
+Appliquer la migration `2026_12_24_000016_agency_documents`. Ouvrir Plus → Identité de l’agence → Documents commerciaux. Configurer l’en-tête, les coordonnées, la mention commerciale, le remerciement, le pied de page et les consignes par type. Vérifier un spécimen dans la fenêtre d’impression avant publication. Les textes s’appliquent également aux rééditions des PDF. Les billets de l’équipe et des voyageurs utilisent le même modèle A5. Voir la phase J de la documentation API.
+
+## Règles commerciales — phase K
+
+Appliquer la migration `2026_12_24_000017_commercial_rules` et mettre à jour les clients de réservation avant de publier les premières conditions. Plus → Règles commerciales permet de régler le délai de réservation en ligne, le minimum à encaisser au guichet, les limites d’embarquement, d’annulation et de modification, le poids maximal par colis et les consignes de transport et de report. Par défaut le paiement au guichet reste intégral. Les nouvelles conditions ne remplacent pas celles des dossiers antérieurs. Voir la phase K de la documentation API.

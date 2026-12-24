@@ -17,10 +17,12 @@
     "expo-file-system": "~56.0.7",
     "expo-image-picker": "~56.0.15",
     "expo-location": "~56.0.15",
+    "expo-notifications": "~56.0.15",
     "expo-print": "~56.0.3",
     "expo-secure-store": "~56.0.4",
     "expo-sharing": "~56.0.15",
     "expo-status-bar": "~56.0.4",
+    "expo-system-ui": "~56.0.5",
     "expo-task-manager": "~56.0.16",
     "react": "19.2.3",
     "react-native": "0.85.3",
@@ -38,10 +40,11 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
-    "android:local": "expo start --localhost --android --port 8081",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "start": "expo start --go",
+    "start:dev": "expo start --dev-client",
+    "android:local": "node --dns-result-order=ipv4first node_modules/expo/bin/cli start --go --localhost --android --port 8081",
+    "android": "expo start --go --android",
+    "ios": "expo start --go --ios",
     "web": "expo start --web"
   },
   "private": true,
@@ -51,7 +54,8 @@
       "zod": "4.6.6"
     },
     "css-select@5": {
-      "css-what": "8.1.0"
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
     },
     "simple-plist": {
       "plist": "5.0.1"

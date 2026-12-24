@@ -61,7 +61,11 @@ function Trip({ course, open }: { course: Course; open: () => void }) {
     <View style={[s.row,{ borderTopWidth:StyleSheet.hairlineWidth,borderColor:t.border,paddingTop:10 }]}>
       <MaterialCommunityIcons name={course.type_course==='colis'?'package-variant-closed':course.type_course==='mixte'?'truck':'bus'} color={t.primary} size={19} />
       <Text style={{flex:1,color:t.textSecondary}}>{course.Distance_Km ? Number(course.Distance_Km).toLocaleString('fr-FR')+' km' : 'Distance inconnue'}</Text>
-      <Text style={{color:t.text,fontWeight:'700'}}>{amount != null ? Number(amount).toLocaleString('fr-FR')+' CDF' : 'Tarif à définir'}</Text>
+      {course.places_libres !== undefined ?
+        <Text style={{fontWeight:'700',color:course.places_libres?t.success:t.warning}}>
+          {course.places_libres == null ? 'Capacité à définir' : course.places_libres === 0 ? 'Complet' :
+            course.places_libres + (course.places_libres === 1 ? ' place libre' : ' places libres')}
+        </Text> : <Text style={{color:t.text,fontWeight:'700'}}>{amount != null ? Number(amount).toLocaleString('fr-FR')+' CDF' : 'Tarif à définir'}</Text>}
     </View>
     {!!signal && <Text style={{color:t.primary,fontWeight:'700'}}>{signal} →</Text>}
   </TouchableOpacity>;
@@ -71,6 +75,7 @@ export default function CourseListScreen() {
   const t = useThemeColors();
   const { role, user } = useAuthStore();
   const nav = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
+  const [booking,setBooking] = useState(false);
   const [status, filter] = useState<StatutCourseEnum>();
   const [input, change] = useState('');
   const [search, find] = useState('');
@@ -79,8 +84,8 @@ export default function CourseListScreen() {
     return () => clearTimeout(timer);
   }, [input]);
   const q = useInfiniteQuery({
-    queryKey: ['courses','list',user?.id,status,search], refetchInterval: 30000, initialPageParam: 1,
-    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam,status,true,search),
+    queryKey: ['courses','list',user?.id,status,search,booking], refetchInterval: 30000, initialPageParam: 1,
+    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam,booking ? undefined : status,true,search,booking),
     retry: (n,e) => n < 2 && /Liste API|liste API|incomplète|connexion|serveur/i.test(e.message),
     retryDelay: n => 500*(n+1),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page+1 : undefined,
@@ -88,9 +93,15 @@ export default function CourseListScreen() {
   const results = q.data?.pages.flatMap(p => p.data) ?? [];
   return <View style={{ flex:1,backgroundColor:t.background }}>
     <View style={{paddingHorizontal:16,paddingTop:12,backgroundColor:t.surface,gap:12}}>
-      <View style={s.row}>
-        <Text style={{color:t.text,fontSize:25,fontWeight:'800',flex:1}}>Courses</Text>
-        {can(role,'CourseForm') && <TouchableOpacity style={[s.pill,{backgroundColor:t.primaryDark,minHeight:44}]} onPress={()=>nav.navigate('CourseForm')}>
+      <View style={[s.row,{flexWrap:'wrap'}]}>
+        <Text style={{color:t.text,minWidth:100,fontSize:25,fontWeight:'800',flex:1}}>{booking ? 'Réserver' : 'Courses'}</Text>
+        {role && ['adminAgence','superAdmin','adminSuccursale','dispatcher'].includes(role) &&
+          <TouchableOpacity accessibilityRole="button" onPress={()=>setBooking(!booking)}
+            style={[s.pill,{backgroundColor:t.background,minHeight:44}]}>
+            <MaterialCommunityIcons name={booking?'arrow-left':'ticket-outline'} size={18} color={t.primary}/>
+            <Text style={{color:t.primary,fontWeight:'700'}}>{booking?'Courses':'Réserver'}</Text>
+          </TouchableOpacity>}
+        {!booking && can(role,'CourseForm') && <TouchableOpacity style={[s.pill,{backgroundColor:t.primaryDark,minHeight:44}]} onPress={()=>nav.navigate('CourseForm')}>
           <MaterialCommunityIcons name="plus" size={20} color="white" /><Text style={{color:'white',fontWeight:'700'}}>Nouvelle</Text>
         </TouchableOpacity>}
       </View>
@@ -101,15 +112,17 @@ export default function CourseListScreen() {
         {!!input && <TouchableOpacity hitSlop={10} accessibilityLabel="Effacer la recherche" onPress={()=>change('')}><MaterialCommunityIcons name="close-circle" size={21} color={t.textSecondary} /></TouchableOpacity>}
       </View>
       <View style={{paddingBottom:12}}>
-        <ChoiceRow label="Statut" options={states} selected={status} select={filter}/>
+        {booking ? <Text style={{color:t.textSecondary}}>Choisissez une course au départ pour consulter les places disponibles.</Text> :
+          <ChoiceRow label="Statut" options={states} selected={status} select={filter}/>}
+
       </View>
     </View>
-    <FlatList key={status+'-'+search} data={results} keyExtractor={v=>String(v.Idcource)}
+    <FlatList key={String(booking)+status+'-'+search} data={results} keyExtractor={v=>String(v.Idcource)}
       contentContainerStyle={{padding:14,gap:10,paddingBottom:36}} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={q.isRefetching} tintColor={t.primary} onRefresh={()=>q.refetch()} />}
       ListHeaderComponent={q.error && !q.isFetching ? <Text style={{color:t.error}} onPress={()=>q.refetch()}>{q.error.message} · Réessayer</Text> :
         q.data ? <Text style={{color:t.textSecondary,fontWeight:'600'}}>{q.data.pages[0].total} résultat{q.data.pages[0].total===1?'':'s'}</Text> : null}
-      renderItem={({item})=><Trip course={item} open={()=>nav.navigate('CourseDetail',{courseId:item.Idcource})} />}
+      renderItem={({item})=><Trip course={item} open={()=>booking ? nav.navigate('Tickets',{courseId:item.Idcource,reserve:!!item.places_libres}) : nav.navigate('CourseDetail',{courseId:item.Idcource})} />}
       onEndReached={()=>{if(q.hasNextPage && !q.isFetching && !q.error) void q.fetchNextPage();}} onEndReachedThreshold={.35}
       ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={t.primary} /> : null}
       ListEmptyComponent={q.isLoading ? <ListSkeleton/> : q.error ? null :

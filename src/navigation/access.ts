@@ -10,6 +10,8 @@ export const access = {
   Agences: ['superAdmin'],
   Vehicules: operations,
   Courses: roles,
+  Branding: managers,
+  SalesRules: managers,
   CashDay: local,
   Finance: [...managers, 'adminSuccursale'],
   DriverExpense: ['chauffeur'],

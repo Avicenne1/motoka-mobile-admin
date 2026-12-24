@@ -14,7 +14,7 @@ const pages = [
   { title: 'Votre agence,', accent: 'en un coup d’œil.', text: 'Comparez les recettes et les dépenses de vos succursales pour mieux piloter votre activité.' },
 ];
 
-function Presentation({ exit, replay = false }: { exit: (register: boolean) => void; replay?: boolean }) {
+function Presentation({ exit, trips, verify, replay = false }: { verify?: () => void; trips?: () => void; exit: (register: boolean) => void; replay?: boolean }) {
   const t = useThemeColors();
   const dark = useThemeStore(s => s.isDark);
   const { width: windowWidth, height, fontScale } = useWindowDimensions();
@@ -74,6 +74,12 @@ function Presentation({ exit, replay = false }: { exit: (register: boolean) => v
         <Text style={{ color: 'white', fontWeight: '700', fontSize: 17 }}>{last ? replay ? 'Revenir au profil' : 'Créer mon agence' : 'Suivant'}</Text>
         <MaterialCommunityIcons name={last && replay ? 'check' : 'arrow-right'} size={22} color="white"/>
       </Pressable>
+      {verify && <Pressable accessibilityRole="button" onPress={verify} style={{paddingVertical:10,alignItems:'center'}}>
+        <Text style={{fontWeight:'700',color:t.primary}}>Suivre un colis ou vérifier un billet</Text>
+      </Pressable>}
+      {trips && <Pressable accessibilityRole="button" onPress={trips} style={{paddingVertical:12,alignItems:'center'}}>
+        <Text style={{fontWeight:'700',fontSize:16,color:t.primary}}>Trouver un voyage →</Text>
+      </Pressable>}
       {!replay && <Pressable accessibilityRole="button" onPress={() => exit(false)} style={{ paddingVertical: 17 }}>
         <Text style={{ color: t.textSecondary, textAlign: 'center' }}>Déjà un compte ? <Text style={{ color: dark ? '#79ADFF' : t.primary, fontWeight: '700' }}>Se connecter</Text></Text>
       </Pressable>}
@@ -83,7 +89,7 @@ function Presentation({ exit, replay = false }: { exit: (register: boolean) => v
 
 export function WelcomeScreen({ navigation }: NativeStackScreenProps<AuthStackParamList, 'Welcome'>) {
   const leaving = useRef(false);
-  return <Presentation exit={async register => {
+  return <Presentation verify={() => navigation.navigate('Verification')} trips={() => navigation.navigate('PublicTrips')} exit={async register => {
     if (leaving.current) return;
     leaving.current = true;
     await finishWelcome();

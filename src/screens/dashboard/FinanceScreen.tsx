@@ -1,3 +1,4 @@
+import { expense as recordExpense, useJournal } from '../../offline/journal';
 import { BalanceCard, Trend } from './FinanceOverview';
 import { SearchBar } from '../../components/ListHeader';
 import { journalDay } from './financeDisplay';
@@ -6,7 +7,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import ChoiceRow from '../../components/ChoiceRow';
 import ProfitPanel from './ProfitPanel';
-import { DocumentActions, AgencyLogo } from '../../components/DocumentActions';
+import { DocumentActions } from '../../components/DocumentActions';
 import { period } from '../../api/documents';
 import DateField from '../../components/forms/DateField';
 import React, { useState } from 'react';
@@ -57,14 +58,14 @@ function Balance({ values }: { values: Report }) {
           {categories[type as keyof typeof categories] ?? type} · {money(value)}
         </Text>)}
       </View>)}
-      <Text style={{ color: theme.textSecondary }}>Commissions incluses dans les recettes · {money(row.commissions)} {currency}</Text>
+      <Text style={{ color: theme.textSecondary }}>Dont commissions déjà comptées · {money(row.commissions)} {currency}</Text>
       {!!row.agences?.length && <Text style={{ color: theme.text, fontWeight: '700', marginTop: 8 }}>Résultat par agence</Text>}
       {row.agences?.map(a => <View key={a.Idagence} style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: theme.border }}>
         <Text style={{ color: theme.text }}>{a.nom} · {money(a.solde)} {currency}</Text>
         <Text style={{ color: theme.textSecondary }}>Recettes {money(a.recettes)} · Dépenses {money(a.depenses)}</Text>
       </View>)}
     </BalanceCard>)}
-    <Text style={{ color: theme.textSecondary }}>Le solde correspond aux recettes moins les dépenses sur la période, tous moyens de paiement confondus. Les écritures annulées sont exclues.</Text>
+    <Text style={{ color: theme.textSecondary }}>Résultat = recettes enregistrées − dépenses enregistrées. Les opérations annulées sont exclues. Pour vérifier les espèces, ouvrez Caisse.</Text>
   </>;
 }
 
@@ -81,6 +82,7 @@ function EntryCard({ item, manage }: { item: Entry; manage: boolean }) {
     onError: e => Alert.alert('Annulation impossible', e.message),
   });
   const title = expense ? item.Libelle : item.description || item.course?.nomCourse || 'Recette';
+  const agencyShare = !expense && !item.saisi_par && !!item.Idcource && /^Part agence/.test(title);
   const category = expense ? item.typeDepense_ENUM : item.Type_Transaction_Enum;
   const color = theme.textSecondary;
   return <View style={[styles.card, { backgroundColor: theme.surface }]}>
@@ -96,8 +98,9 @@ function EntryCard({ item, manage }: { item: Entry; manage: boolean }) {
         </Text>
       </View>
     </View>
+    {agencyShare && <Text style={{color}}>Montant attribué à l’agence à la clôture de la course. Consultez la caisse pour vérifier les paiements.</Text>}
     <Text style={{ color }}>{[categories[category] ?? category, item.agence?.nom, item.succursale?.nom].filter(Boolean).join(' · ')}</Text>
-    <Text style={{ color }}>{item.mode_paiement_Enum ? modes[item.mode_paiement_Enum] : 'Mode non renseigné'}
+    <Text style={{ color }}>{!expense && item.ventilation?'Répartition de la course · hors caisse':item.mode_paiement_Enum ? modes[item.mode_paiement_Enum] : 'Mode non renseigné'}
       {expense && item.Idcource ? ' · Course n° ' + item.Idcource : ''}
       {expense && item.Idvehicule ? ' · Véhicule n° ' + item.Idvehicule : ''}
       {expense && item.litres ? ' · ' + item.litres + ' L' : ''}
@@ -213,12 +216,23 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
       </View>}
       {query.error && <Text style={{ color: theme.error }} onPress={() => query.refetch()}>{query.error.message} · Réessayer</Text>}
       {query.isLoading && <ActivityIndicator />}
+      {tab==='Bilan' && can(role,'CashDay') && <View style={{flexDirection:'row',gap:8}}>
+        {([
+          ['Contrôle financier','shield-check-outline',theme.primary,()=>navigation.navigate('Control',{agency:filters.Idagence,devise:filters.devise})],
+          ['Créances et dettes','calendar-clock','#C07820',()=>navigation.navigate('Dues',{agency:filters.Idagence,branch:filters.Idsuccursale,devise:filters.devise})],
+          ['Budgets mensuels','chart-pie','#138778',()=>navigation.navigate('Budgets',{agency:filters.Idagence,branch:filters.Idsuccursale,devise:filters.devise})],
+        ] as const).map(([label,icon,color,go])=><TouchableOpacity accessibilityRole="button" key={label} onPress={go}
+          style={{flex:1,alignItems:'center',gap:7,paddingHorizontal:4,paddingVertical:14,borderRadius:14,backgroundColor:theme.surface}}>
+          <Icon name={icon} size={25} color={color}/>
+          <Text style={{color:theme.text,fontWeight:'600',textAlign:'center'}}>{label}</Text>
+        </TouchableOpacity>)}
+      </View>}
       {tab==='Bilan' && report.data && !report.error && <Trend filters={filters}/>}
       {tab === 'Bilan' && report.data && !report.error && <View style={[styles.card, { backgroundColor: theme.surface }]}>
         <Text style={[styles.heading, { color: theme.text }]}>Rapport financier</Text>
         <DocumentActions type="finances" params={filters} />
-        {role === 'adminAgence' && !!user?.Idagence && <AgencyLogo id={user.Idagence} />}
-        {role === 'superAdmin' && !!filters.Idagence && <AgencyLogo id={filters.Idagence} />}
+        {can(role,'Branding') && <Action label="Logo et couleurs de l’agence"
+          onPress={()=>navigation.navigate('Branding',{agency:filters.Idagence})}/>}
       </View>}
       {tab === 'Bilan' && report.data && !report.error && <ProfitPanel filters={filters} />}
 
@@ -258,13 +272,20 @@ export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreSt
     mutationFn: async () => {
       const base = { Idagence: Number(agency), Idsuccursale: Number(branch) || undefined, devise: currency,
         reference_saisie: key, mode_paiement_Enum: mode as ModePaiementEnum };
-      if (expense) await depensesApi.create({ ...base, Libelle: label.trim(), Montant: amount, Date_Depense: date, Idcource: Number(trip) || undefined,
+      if (expense) return recordExpense({ ...base, Libelle: label.trim(), Montant: amount, Date_Depense: date, Idcource: Number(trip) || undefined,
         Idvehicule: Number(vehicle) || undefined, poste: special ? type : undefined, litres: volume || undefined,
         typeDepense_ENUM: category as Depense['typeDepense_ENUM'] });
       else await transactionsApi.create({ ...base, description: label.trim(), montant: amount, Date_Paiement: date,
         Type_Transaction_Enum: type as TypeTransactionEnum, reference_paiement: reference.trim() || undefined });
     },
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['finance'] }); void client.invalidateQueries({ queryKey: ['cashDay'] }); navigation.goBack(); },
+    onSuccess: result => {
+      if (result === 'approval') Alert.alert('Validation demandée','Le plafond est dépassé. La dépense attend la décision de l’agence et ne débite pas encore la caisse.');
+      if (result === 'queued') Alert.alert('Dépense conservée sur cet appareil', 'En attente de synchronisation. Ne la saisissez pas une deuxième fois.');
+      if (result === 'rejected') useJournal.setState({ visible: true });
+      void client.invalidateQueries({ queryKey: ['finance'] });
+      void client.invalidateQueries({ queryKey: ['cashDay'] });
+      navigation.goBack();
+    },
     onError: e => Alert.alert('Enregistrement impossible', e.message),
   });
   const valid = /^\d+([.]\d{1,2})?$/.test(amount) && Number(amount) > 0;

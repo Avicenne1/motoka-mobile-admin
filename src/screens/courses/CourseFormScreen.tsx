@@ -1,10 +1,11 @@
+import ChoiceRow from '../../components/ChoiceRow';
 import { useSectionGuide } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
 import { Action, ScopeFields } from '../users/shared';
 import { useAuthStore } from '../../stores/authStore';
 import React, { useState } from 'react';
 import {
-  Alert, View,
+  Alert, View, Switch,
   Text,
   StyleSheet,
   ScrollView,
@@ -66,6 +67,9 @@ const CourseFormScreen = () => {
   const agency = useAuthStore(s => s.role === 'superAdmin' ? '' : String(s.user?.Idagence ?? ''));
   const editingCourse = route.params?.course as Course | undefined;
   const isEditing = !!editingCourse;
+  const publisher = useAuthStore(s=>['adminAgence','adminSuccursale','superAdmin'].includes(s.role ?? ''));
+  const [margin,setMargin] = useState(editingCourse?.marge_guichet ?? 120);
+  const [publish,setPublish] = useState(!!editingCourse?.publiee);
 
   const [formData, setFormData] = useState({
     nomCourse: editingCourse?.nomCourse || '',
@@ -210,6 +214,10 @@ const CourseFormScreen = () => {
       else if (!formData.departureTime || arrivalDate <= new Date(formData.departureTime.replace(' ', 'T')))
         newErrors.arrivalTime = 'L’arrivée doit être postérieure au départ prévu.';
     }
+    if (publisher && publish && formData.type_course !== 'colis' && (!formData.departureTime ||
+        new Date(formData.departureTime.replace(' ', 'T')).getTime() <= Date.now())) {
+      newErrors.departureTime = 'Choisissez un départ futur ou désactivez la publication.';
+    }
     if (formData.departureTime) {
       const d = new Date(formData.departureTime.replace(' ', 'T'));
       if (isNaN(d.getTime()) || localTime(d.toISOString()) !== formData.departureTime) newErrors.departureTime = 'Choisissez une date et une heure valides.';
@@ -257,6 +265,7 @@ const CourseFormScreen = () => {
     if (!validate()) return;
 
     const baseData: CreateCourseRequest = {
+      ...(publisher ? {publiee:publish && formData.type_course !== 'colis',marge_guichet:margin} : {}),
       nomCourse: formData.nomCourse.trim(), type_course: formData.type_course,
       Idclient: Number(formData.Idclient) || undefined,
       ...(formData.Idclient === 'new' ? { nomClient: formData.nomClient.trim(), telephoneClient: formData.telephoneClient.trim() } : {}),
@@ -369,8 +378,23 @@ const CourseFormScreen = () => {
             placeholder="2"
             keyboardType="numeric"
           />
+          {publisher && formData.type_course !== 'colis' && <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:14}}>
+            <View style={{flex:1,gap:4}}>
+              <Text style={{fontWeight:'700',color:theme.text}}>Publier le voyage</Text>
+              <Text style={{color:theme.textSecondary}}>Rendre visibles sans connexion l’agence, les villes, les horaires, le tarif par place et les disponibilités.</Text>
+            </View>
+            <Switch accessibilityLabel="Publier le voyage" value={publish} onValueChange={setPublish}
+              trackColor={{true:theme.primary,false:theme.border}}/>
+          </View>}
           <DateField label="Départ prévu · heure locale" mode="datetime" value={formData.departureTime}
             error={errors.departureTime} onSelect={departureTime => setFormData(prev => ({ ...prev, departureTime }))} />
+          {publisher && publish && formData.type_course !== 'colis' && <View style={{gap:8,marginBottom:20}}>
+            <Text style={{fontWeight:'700',color:theme.text}}>Paiement au guichet avant le départ</Text>
+            <ChoiceRow<number> label="Marge avant le départ" selected={margin} select={setMargin}
+              options={[30,60,120,360,1440].map(value=>({value,label:value===30?'30 min':value/60+' h'}))}/>
+            <Text style={{color:theme.textSecondary}}>Les réservations en ligne ferment et les places non réglées sont libérées {
+              formData.departureTime ? 'le '+new Date(new Date(formData.departureTime.replace(' ','T')).getTime()-margin*60000).toLocaleString('fr-FR')+' (heure locale).' : 'à cette échéance.'}</Text>
+          </View>}
           <DateField label="Arrivée estimée · heure locale" mode="datetime" value={formData.arrivalTime}
             min={formData.departureTime.slice(0,10)} initial={formData.departureTime}
             error={errors.arrivalTime} onSelect={arrivalTime => setFormData(prev => ({ ...prev, arrivalTime }))} />

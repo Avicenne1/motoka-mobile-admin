@@ -65,7 +65,11 @@ export interface Agence {
   updated_at: string;
 }
 
+export type Layout = '1+1' | '1+2' | '2+1' | '2+2' | '2+3';
+export type SeatPlan = { disposition: Layout; bloques: number[] };
+
 export interface Vehicule {
+  plan_sieges?: SeatPlan | null;
   id: number;
   immatriculation: string;
   type: TypeVehiculeEnum;
@@ -163,6 +167,9 @@ export interface ChauffeurUser {
 }
 
 export interface Course {
+  publiee?: boolean;
+  marge_guichet?: number;
+  places_libres?: number | null;
   Idsuccursale_arrivee?: number | null;
   origine?: { nom: string } | null;
   destination?: { nom: string } | null;
@@ -214,7 +221,7 @@ export interface Notification {
   IdNotification: number;
   titre: string;
   message: string;
-  type: 'course' | 'colis' | 'retrait' | 'support' | 'salaire' | 'vehicule';
+  type: 'controle' | 'echeance' | 'budget' | 'transfert' | 'course' | 'colis' | 'retrait' | 'support' | 'salaire' | 'vehicule' | 'abonnement';
   resource_id: number;
   created_at: string;
   lu_le: string | null;
@@ -324,10 +331,22 @@ export interface TrackingGPS {
   created_at: string;
 }
 
+export type TripTotals = {
+  billets:number; colis:number; directs:number; sieges:number; envois:number;
+  paye_billets:number; paye_colis:number; reprise:number; inconnu:number; a_verifier:number;
+  du_billets:number; du_colis:number; attendu:number; paye:number; reste:number;
+};
+export type TripReport = {
+  version:string; devises:Record<string,TripTotals>; prix_cdf:number; agence_cdf:number; chauffeur_cdf:number;
+  en_attente:number; ecart_cdf:number|null; ventilation:boolean; justifier:boolean;
+};
 export interface CourseDetail extends Course {
+  bilan_actuel?:TripReport;
+  bilan_cloture?: (TripReport & {date:string;agent_id:number;motif:string|null})|null;
   passages?: { Idsuccursale: number; le: string }[] | null;
   passagers?: Passager[];
   capacite_sieges?: number;
+  plan_sieges?: Partial<SeatPlan> | null;
   itinerary?: Itineraire | null;
   client?: Client;
   chauffeur?: Chauffeur;
@@ -358,7 +377,12 @@ export interface Client {
   typeClient_ENUM: TypeClientEnum;
 }
 
+export type ParcelPayer='expediteur'|'destinataire'|'partage';
 export interface Colis {
+  payeur?:ParcelPayer|null;
+  paye_centimes?:number;
+  Idsuccursale_destination?: number|null;
+  destination?: {nom:string;ville:string}|null;
   recu_le?: string | null;
   Idsuccursale_reception?: number | null;
   telephone_destinataire?: string | null;
@@ -480,6 +504,11 @@ export interface Itineraire {
 
 export type Voyageur = { paye_centimes?: number; id: number; nom: string | null; siege: number | null; billet: string | null; embarque_le: string | null };
 export interface Passager {
+  echeance_le?: string | null;
+  expire_le?: string | null;
+  duree_minutes?: number | null;
+  conditions_vente?: import('../api/salesRules').SalesRules|null;
+  au_guichet?: boolean;
   voyageurs?: Voyageur[];
   Idpassager: number;
   nomPassager: string;
@@ -519,6 +548,7 @@ export interface CreateCourseRequest {
 }
 
 export interface TransactionFinance extends LedgerEntry {
+  ventilation?:boolean;
   IdTransactionFinance: number;
   montant: number | string;
   Type_Transaction_Enum: TypeTransactionEnum;

@@ -4,6 +4,7 @@ import { apiClient } from './client';
 import { Passager, PaginatedResponse, Colis } from '../types/models';
 
 export interface CreatePassagerRequest {
+  duree_minutes?: 15 | 30 | 60 | 120;
   nomPassager: string;
   telephone: string;
   nombre_sieges: number;
@@ -27,6 +28,11 @@ export interface UpdatePassagerRequest {
 }
 
 export const passagersApi = {
+  async collectAtCounter(id:number,centimes:number) {
+    await apiClient.post('/passagers/'+id+'/reglements',{
+      reference:'guichet-'+id,guichet:true,nature:'paiement',mode:'especes',centimes,
+    });
+  },
   async board(id: number, billet: string, solde_confirme?: number) {
     return (await apiClient.post<{ voyageur: import('../types/models').Voyageur }>('/courses/' + id + '/embarquement', { billet, solde_confirme })).data.voyageur;
   },

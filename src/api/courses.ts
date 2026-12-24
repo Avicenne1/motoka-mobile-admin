@@ -6,6 +6,8 @@ import { AxiosError } from 'axios';
 import { CourseDetail, StatutCourseEnum } from '../types/models';
 
 export interface CreateCourseRequest {
+  publiee?: boolean;
+  marge_guichet?: number;
   nomCourse: string;
   AdresseDepart: string;
   AdresseArrive: string;
@@ -19,6 +21,8 @@ export interface CreateCourseRequest {
   poids_total?: number | null;
   mode_paiement?: ModePaiementEnum;
   part_confirmee?: number;
+  version_bilan?:string;
+  motif_ecart?:string;
   appliquer_billets?: boolean;
   appliquer_fret?: boolean;
   Idchauffeur: number;
@@ -67,10 +71,11 @@ export const coursesApi = {
     const response = await apiClient.get<{ data: Client[] }>('/courses/clients', { params: { Idagence } });
     return response.data.data;
   },
-  getAll: async (page = 1, status?: string, compact = false, search = ''): Promise<PaginatedResponse<Course>> => {
+  getAll: async (page = 1, status?: string, compact = false, search = '', reservation = false): Promise<PaginatedResponse<Course>> => {
     try {
       let url = `/courses?page=${page}`;
       if (search) url += '&q=' + encodeURIComponent(search);
+      if (reservation) url += '&reservation=1';
       if (compact) url += '&compact=1';
       if (status) url += `&statut=${status}`;
       const response = await apiClient.get<PaginatedResponse<Course>>(url);
