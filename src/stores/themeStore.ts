@@ -1,6 +1,6 @@
 import {createContext,useContext,useMemo} from 'react';
 import {accent} from './brandColors';
-export type Identity = {Idagence:number;nom:string;couleur_primaire:string;logo:string|null;version:string};
+export type Identity = {presentation_publique?:string;logo_public?:boolean;Idagence:number;nom:string;couleur_primaire:string;logo:string|null;version:string};
 export const BrandContext=createContext<Identity|undefined>(undefined);
 export const useBrand=()=>useContext(BrandContext);
 // src/stores/themeStore.ts

@@ -122,7 +122,25 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   await coursesApi.update(id,{Iditinerary:line.Iditinerary});
   const guest = await travellerApi.connect('guest@example.org','pass-12345',{
     nom:'Client',telephone:'0991234571',password_confirmation:'pass-12345'});
-  const map = await travellerApi.seats(guest.token,id);
+  let map;
+  {
+    const {directory,agencyProfile,favoriteIds,updateFavorite}=require('../src/api/directory');
+    const agencyId=agency.Idagence;
+    const found=await directory('depart',1);
+    assert.equal(found.data[0].id,agencyId);
+    const profile=await agencyProfile(agencyId);
+    assert.equal(profile.trajets.length,1);
+    assert.equal(profile.logo,null);
+    assert.equal(profile.conditions.acompte,100);
+    await updateFavorite(guest.token,agencyId,true);
+    assert.deepEqual(await favoriteIds(guest.token),[agencyId]);
+    assert.equal((await directory('',1,guest.token)).data[0].id,agencyId);
+    const selected=(await searchTrips({...filter,agence:agencyId},1)).data[0];
+    assert.equal(selected.id,id);
+    await updateFavorite(guest.token,agencyId,false);
+    assert.deepEqual(await favoriteIds(guest.token),[]);
+    map = await travellerApi.seats(guest.token,selected.id);
+  }
   assert.equal(Number(map.tarif_cdf),1000);
   assert.equal(map.capacite,4);
   const held = await travellerApi.reserve(guest.token,{voyage:id,tarif_cdf:map.tarif_cdf,

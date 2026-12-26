@@ -4,15 +4,18 @@ import type {SeatPlan} from '../types/models';
 
 export type Profile = {id:number;nom:string;email:string;telephone:string};
 type Session = {token:string;profil:Profile};
-export type Reservation = { conditions?:SalesRules|null;
+export type Discount={id:number;version:number;nom:string;points:number;initial:number;remise:number;net:number};
+export type Quote=Discount & {solde:number};
+export const choice=(q:Quote)=>({id:q.id,version:q.version,net:q.net});
+export type Reservation = {avantage?:Discount|null; conditions?:SalesRules|null;
   au_guichet:boolean;guichet:string;adresse:string;id:number;etat:'attente'|'confirmee'|'annulee'|'expiree';depart:string;arrivee:string;agence:string;
   depart_le:string;echeance_le:string|null;tarif_cdf:string;paye_cdf:string;
   course:number; arrivee_le:string|null; plaque:string|null;
   voyageurs:{id:number;paye_centimes:number;nom:string;siege:number;billet:string|null;embarque:boolean}[];
 };
-type Availability = {conditions?:SalesRules;limite_guichet:string;guichet:string;adresse:string;capacite:number;plan:SeatPlan|null;occupes:number[];tarif_cdf:string|null;
+type Availability = {offres?:Quote[];conditions?:SalesRules;limite_guichet:string;guichet:string;adresse:string;capacite:number;plan:SeatPlan|null;occupes:number[];tarif_cdf:string|null;
   depart_le:string;depart:string;arrivee:string;agence:string};
-type Hold = {version_conditions?:number;voyage:number;reference:string;sieges:number[];noms:string[];tarif_cdf:string};
+type Hold = {avantage?:ReturnType<typeof choice>;version_conditions?:number;voyage:number;reference:string;sieges:number[];noms:string[];tarif_cdf:string};
 
 const root = '/voyageur';
 const auth = (token:string) => ({headers:{Authorization:'Bearer '+token}});
@@ -36,11 +39,17 @@ export const travellerApi = {
   async seats(token:string,id:number) {
     return (await apiClient.get<Availability>(root+'/voyages/'+id+'/sieges',auth(token))).data;
   },
+  async offers(token:string,id:number){
+    return (await apiClient.get<{offres:Quote[]}>(root+'/reservations/'+id+'/recompenses',auth(token))).data.offres;
+  },
+  async redeem(token:string,id:number,q:Quote){
+    await apiClient.post(root+'/reservations/'+id+'/recompenses',{avantage:choice(q)},auth(token));
+  },
   async reserve(token:string,hold:Hold) {
     return (await apiClient.post<{id:number;echeance_le:string}>(root+'/reservations',hold,auth(token))).data;
   },
   async history(token:string,page=1) {
-    return (await apiClient.get<{data:Reservation[];wallet?:Reservation[];pending?:Pick<Reservation,'id'|'depart'|'arrivee'|'depart_le'|'echeance_le'>[];last_page:number}>(root+'/reservations',{...auth(token),params:{page,wallet:1}})).data;
+    return (await apiClient.get<{data:Reservation[];wallet?:Reservation[];pending?:(Pick<Reservation,'id'|'depart'|'arrivee'|'depart_le'|'echeance_le'> & {gratuit?:boolean})[];last_page:number}>(root+'/reservations',{...auth(token),params:{page,wallet:1}})).data;
   },
   async cancel(token:string,id:number) {
     await apiClient.delete(root+'/reservations/'+id,auth(token));

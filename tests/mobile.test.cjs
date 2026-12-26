@@ -773,6 +773,10 @@ test('Alertes de paiement, émission, report et suppression de la réservation',
   const now=Date.parse('2026-12-23T07:00Z');
   const trip={id:7,depart:'Beni',arrivee:'Goma',depart_le:'2026-12-25T07:00Z',echeance_le:'2026-12-24T07:00Z'};
   const pending=notices([trip],[],now);
+  const free=notices([{...trip,gratuit:true}],[],now);
+  assert.match(free[0].title,/Retrait/);
+  assert.match(reminders(free,now)[0].title,/retirer/);
+  assert.notEqual(reminders(free,now)[0].key,reminders(pending,now)[0].key);
   assert.equal(reminders(pending,now)[0].date,now+23*3600000);
   const paid=notices([{...trip,echeance_le:null}],pending,now);
   assert.equal(paid[0].title,'Billet émis');
@@ -904,4 +908,118 @@ test('Agency terms show the deposit rounded up to cents and a zero minute cutoff
   assert.equal(minimum(101),101);
   assert.match(ruleLines({acompte:30,embarquement:0}).join(' '),/30 %.*au départ/);
   assert.ok(can('adminAgence','SalesRules') && !can('adminSuccursale','SalesRules'));
+});
+
+test('unread counter never resolves to undefined or mistakes invalid data for zero', async () => {
+  const { notificationsApi } = require('../src/api/notifications');
+  const original = apiClient.defaults.adapter;
+  let data;
+  try {
+    apiClient.defaults.adapter = async config => ({data,status:200,headers:{},config});
+    for (const body of [{non_lues:3},{data:{non_lues:'3'}},'\uFEFF{"non_lues":3}']) {
+      data = body;
+      assert.equal(await notificationsApi.count(),3);
+    }
+    data = {non_lues:0};
+    assert.equal(await notificationsApi.count(),0);
+    for (data of [undefined,null,{},'{"non_lues":',{non_lues:-1},{non_lues:null}]) {
+      await assert.rejects(notificationsApi.count(),/Compteur/);
+    }
+  } finally { apiClient.defaults.adapter = original; }
+});
+
+test('reward catalog uses the selected agency and only sends a version on edit', async () => {
+  const {benefit,rewards,saveReward}=require('../src/api/rewards');
+  const original=apiClient.defaults.adapter;
+  const calls=[];
+  const offer={nom:'Départ',type:'gratuit',valeur:null,points:100,active:false};
+  const row={...offer,id:6,version:1};
+  try {
+    apiClient.defaults.adapter=async config=>{
+      calls.push([config.method,config.url,config.data && JSON.parse(config.data)]);
+      return {data:{data:[row]},status:200,headers:{},config};
+    };
+    const path='/agences/9/fidelite/recompenses';
+    assert.deepEqual(await rewards(9),[row]);
+    await saveReward(9,offer);
+    await saveReward(9,{...offer,active:true},row);
+    assert.deepEqual(calls,[['get',path,undefined],['post',path,offer],['put',path+'/6',{...offer,active:true,version:1}]]);
+    assert.equal(benefit(row),'Trajet gratuit');
+    assert.match(benefit({...row,type:'montant',valeur:1500}),/CDF/);
+    assert.match(benefit({...row,type:'pourcentage',valeur:25}),/25 %/);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('loyalty at the counter sends only the confirmed quote and traveller credentials',async()=>{
+  const {travellerApi,choice}=require('../src/api/traveller');
+  const original=apiClient.defaults.adapter;
+  const q={id:7,version:3,net:0,points:20,solde:25,remise:1500000,initial:1500000,nom:'Trajet gratuit'};
+  const calls=[];
+  try {
+    apiClient.defaults.adapter=async config=>{
+      calls.push([config.url,config.headers.Authorization,config.data&&JSON.parse(config.data)]);
+      return {data:{offres:[q]},status:200,headers:{},config};
+    };
+    assert.deepEqual(choice(q),{id:7,version:3,net:0});
+    assert.deepEqual(await travellerApi.offers('guest',10),[q]);
+    await travellerApi.redeem('guest',10,q);
+    const path='/voyageur/reservations/10/recompenses';
+    assert.deepEqual(calls,[[path,'Bearer guest',undefined],[path,'Bearer guest',{avantage:choice(q)}]]);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('loyalty report requests the selected agency and rejects incomplete results',async()=>{
+  const {loyaltyStats}=require('../src/api/loyaltyStats');
+  const original=apiClient.defaults.adapter;
+  let data={membres:0,taux_retour:null,points:{distribues:0},voyageurs:[],recompenses:[]};
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.url,'/agences/42/fidelite/statistiques');
+      return {data,status:200,headers:{},config};
+    };
+    assert.equal((await loyaltyStats(42)).taux_retour,null);
+    data={};
+    await assert.rejects(loyaltyStats(42),/incomplètes/);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('loyalty finance keeps the selected scope, date range, page and anomaly filter',async()=>{
+  const {loyaltyFinance}=require('../src/api/loyaltyFinance');
+  const original=apiClient.defaults.adapter;
+  const filters={Idagence:3,Idsuccursale:9,du:'2026-12-01',au:'2026-12-31'};
+  let data={bilan:{remises:120000},data:[],total:0};
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.url,'/finances/fidelite');
+      assert.deepEqual(config.params,{...filters,devise:'CDF',page:2,alertes:1});
+      return {data,status:200,headers:{},config};
+    };
+    assert.equal((await loyaltyFinance(filters,2,true)).bilan.remises,120000);
+    data={};
+    await assert.rejects(loyaltyFinance(filters,2,true),/incomplet/);
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('loyalty feed uses the traveller token, partial preferences and explicit read ids',async()=>{
+  const {loyaltyAlerts,expiryDates}=require('../src/api/loyaltyAlerts');
+  const original=apiClient.defaults.adapter;
+  const calls=[];
+  const response={data:[],preferences:{gain:true},rappels:[]};
+  try {
+    apiClient.defaults.adapter=async config=>{
+      assert.equal(config.url,'/voyageur/fidelite/alertes');
+      assert.equal(config.headers.Authorization,'Bearer guest');
+      calls.push([config.method,config.data&&JSON.parse(config.data)]);
+      return {data:response,status:200,headers:{},config};
+    };
+    assert.deepEqual(await loyaltyAlerts('guest'),response);
+    await loyaltyAlerts('guest',{preferences:{gain:false}});
+    await loyaltyAlerts('guest',{lus:['gain-1']});
+    assert.deepEqual(calls,[['get',undefined],['patch',{preferences:{gain:false}}],['patch',{lus:['gain-1']}]]);
+    const date='2027-02-01T07:00:00Z';
+    const scheduled=expiryDates([date,'invalid',date,'2020-01-01'],Date.parse('2026-12-26'));
+    assert.equal(scheduled.length,1);
+    assert.equal(scheduled[0].date,Date.parse(date));
+    assert.match(scheduled[0].key,/^motoka-fidelite-/);
+  } finally {apiClient.defaults.adapter=original;}
 });

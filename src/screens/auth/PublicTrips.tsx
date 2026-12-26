@@ -17,7 +17,7 @@ const time = (iso:string) => new Date(iso).toLocaleTimeString('fr-FR',{timeZone:
 const day = (iso:string) => new Date(iso).toLocaleDateString('fr-FR',{timeZone:zone,day:'numeric',month:'short',year:'numeric'});
 const initial:Search = {depart:'',arrivee:'',date:'',tri:'heure'};
 
-function TripCard({trip,reserve}: {trip:Departure;reserve:()=>void}) {
+export function TripCard({trip,reserve}: {trip:Departure;reserve:()=>void}) {
   const t = useThemeColors();
   const seats = trip.places_libres;
   const arrival = trip.arrivee_le;
@@ -84,6 +84,7 @@ export default function PublicTrips({navigation}:NativeStackScreenProps<AuthStac
         <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('Verification')} style={{paddingVertical:12}}>
           <Text style={{textAlign:'center',color:t.primary,fontWeight:'700'}}>Suivre un colis ou vérifier un billet</Text>
         </Pressable>
+        <Action label="Explorer les agences" onPress={()=>navigation.navigate('AgencyDirectory')}/>
         {expanded ? <View style={[styles.card,{backgroundColor:t.surface,gap:6}]}>
           <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
             <View style={{flex:1}}>

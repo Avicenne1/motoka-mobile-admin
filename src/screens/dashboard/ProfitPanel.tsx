@@ -1,3 +1,4 @@
+import LoyaltyImpact from './LoyaltyImpact';
 import ChoiceRow from '../../components/ChoiceRow';
 import React, { useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
@@ -118,6 +119,7 @@ export default function ProfitPanel({ filters }: { filters: FinanceFilters }) {
       {q.error ? <Action label={q.error.message + ' · Réessayer'} onPress={() => q.refetch()} /> : q.data && <>
         <Text style={[styles.heading, { color: theme.text }]}>Résultat de la période</Text>
         {summary(q.data.total)}
+        {params.devise==='CDF' && <LoyaltyImpact key={JSON.stringify(params)} filters={params}/>}
         {q.data.mois ? <Insights report={q.data} currency={params.devise}/> :
           <Text style={muted}>Mettez à jour le serveur pour afficher le pilotage.</Text>}
         <ChoiceRow label="Classement par" selected={axis} select={v=>{select(v);more(8);}}

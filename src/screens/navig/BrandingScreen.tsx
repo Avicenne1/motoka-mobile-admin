@@ -1,3 +1,4 @@
+import {AgencyReviews} from '../auth/AgencyFeedback';
 import React,{useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {MaterialCommunityIcons as Icon} from '@expo/vector-icons';
@@ -19,6 +20,8 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
   const client=useQueryClient();
   const [base,setBase]=useState(identity);
   const [hex,color]=useState(base.couleur_primaire);
+  const [intro,describe]=useState(base.presentation_publique??'');
+  const [publish,allow]=useState(!!base.logo_public);
   const [picture,pick]=useState<ImagePicker.ImagePickerAsset|null>();
   const [choosing,busy]=useState(false);
   const dark=useThemeStore(s=>s.isDark);
@@ -26,12 +29,13 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
   const valid=/^#[0-9A-F]{6}$/.test(hex);
   const preview=themeFor(mode==='dark',valid?hex:base.couleur_primaire);
   const uri=picture===undefined?base.logo:picture?.uri;
-  const dirty=picture!==undefined || base.couleur_primaire!==hex;
+  const dirty=intro!==(base.presentation_publique??'') || publish!==!!base.logo_public || picture!==undefined || base.couleur_primaire!==hex;
   const conflict=identity.version!==base.version;
   const card=[styles.card,{backgroundColor:theme.surface}];
   const muted={color:theme.textSecondary};
   function reset(data:Identity) {
     setBase(data);color(data.couleur_primaire);pick(undefined);
+    describe(data.presentation_publique??'');allow(!!data.logo_public);
   }
   async function choose() {
     busy(true);
@@ -44,6 +48,7 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
         return;
       }
       pick(image);
+      allow(false);
     } catch {
       Alert.alert('Sélection impossible','Vérifiez l’accès à vos photos.');
     } finally {busy(false);}
@@ -52,6 +57,8 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
     mutationFn:async()=>{
       const form=new FormData();
       form.append('version',base.version);
+      form.append('presentation_publique',intro.trim());
+      form.append('logo_public',publish && !!uri?'1':'0');
       form.append('couleur_primaire',hex);
       if(picture===null) form.append('retirer_logo','1');
       else if(picture) form.append('logo',{uri:picture.uri,type:picture.mimeType||'image/jpeg',name:picture.fileName||'logo.jpg'} as any);
@@ -62,6 +69,7 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
       client.setQueryData(brandKey(data.Idagence),data);
       reset(data);
       void client.invalidateQueries({queryKey:['agences']});
+      void client.invalidateQueries({queryKey:['directory']});
       Alert.alert('Identité enregistrée','La mise à jour est disponible pour l’équipe et les prochains documents.');
     },
     onError:e=>{Alert.alert('Enregistrement impossible',e.message);reload();},
@@ -114,10 +122,18 @@ function Editor({identity,reload}:{identity:Identity;reload:()=>void}) {
         maxLength={7} error={valid?undefined:'Utilisez six chiffres hexadécimaux après #, par exemple #047857.'}/>
       <Text style={muted}>La luminosité des accents s’adapte au mode d’affichage. Les couleurs de sécurité restent inchangées.</Text>
     </View>
+    <View style={card}>
+      <Text style={[styles.heading,{color:theme.text}]}>Fiche voyageur</Text>
+      <Text style={muted}>L’agence apparaît dans l’annuaire dès qu’un départ public est disponible. Le nom, la couleur et les conditions sont visibles. Ne saisissez ici que des informations publiques.</Text>
+      <FormField label={'Présentation publique · '+intro.length+'/400'} value={intro} maxLength={400} multiline editable={!locked}
+        placeholder="Nos lignes au départ de Beni et nos services à bord" onChangeText={describe}/>
+      {!!uri && <ChoiceRow label="Visibilité du logo" selected={publish?'oui':'non'} select={v=>{if(!locked) allow(v==='oui');}}
+        options={[{value:'non',label:'Interne et PDF'},{value:'oui',label:'Aussi dans l’annuaire'}]}/>}
+    </View>
     {conflict && <Text style={{color:theme.error}}>Une nouvelle version est disponible. Rechargez avant de modifier.</Text>}
     <Action label={save.isPending?'Enregistrement…':'Enregistrer pour l’agence'} disabled={locked||!dirty||!valid||conflict}
       onPress={()=>Alert.alert('Appliquer à '+base.nom+' ?',picture===null?'Le logo sera retiré de l’application et des prochains documents.':
-        'L’équipe verra cette identité après actualisation. Les prochains documents utiliseront ce logo et cette couleur.',
+        `La présentation et la couleur seront publiques dès qu’un départ sera publié. ${publish && uri ? 'Le logo sera également visible dans l’annuaire.' : 'Le logo restera privé.'}`,
         [{text:'Annuler'},{text:'Enregistrer',onPress:()=>save.mutate()}])}/>
     {(dirty||conflict) && <Action label={conflict?'Recharger la version publiée':'Annuler les modifications'} disabled={locked} onPress={()=>reset(identity)}/>}
   </>;
@@ -139,6 +155,7 @@ export default function BrandingScreen({route,navigation}:NativeStackScreenProps
       </View>
       <Icon name="chevron-right" color={t.textSecondary} size={22}/>
     </TouchableOpacity>}
+    {query.data && (role==='adminAgence'||role==='superAdmin') && <AgencyReviews key={agency} id={query.data.Idagence}/>}
     {query.isLoading?<ActivityIndicator color={t.primary}/>:query.data?
       <Editor key={agency} identity={query.data} reload={()=>query.refetch()}/>:
       query.error?<Action label={query.error.message+' · Réessayer'} onPress={()=>query.refetch()}/>:null}

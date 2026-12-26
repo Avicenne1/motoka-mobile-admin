@@ -1,3 +1,4 @@
+import { resource } from './response';
 import { apiClient } from './client';
 import type { Notification, PaginatedResponse } from '../types/models';
 
@@ -27,7 +28,18 @@ export const notificationsApi = {
     })).data;
   },
   async count() {
-    return (await apiClient.get<{ non_lues: number }>('/notifications/compteur')).data.non_lues;
+    let body: unknown = (await apiClient.get<unknown>('/notifications/compteur')).data;
+    const invalid = new Error('Compteur de notifications indisponible.');
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body.replace(/^\uFEFF/, '').trim()); }
+      catch { throw invalid; }
+    }
+    const record = resource(body);
+    if (!record || typeof record !== 'object' || !('non_lues' in record)) throw invalid;
+    const raw = record.non_lues;
+    const count = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw invalid;
+    return count;
   },
   async markAsRead(id: number) {
     await apiClient.post('/notifications/marquer-lue/' + id);

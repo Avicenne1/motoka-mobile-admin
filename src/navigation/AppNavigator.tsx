@@ -1,3 +1,5 @@
+import LoyaltyScreen from '../screens/navig/LoyaltyScreen';
+import {AgencyDirectory,AgencyPage} from '../screens/auth/AgencyDirectory';
 import SalesRulesScreen from '../screens/navig/SalesRulesScreen';
 import DocumentSettingsScreen from '../screens/navig/DocumentSettingsScreen';
 import BrandingScreen from '../screens/navig/BrandingScreen';
@@ -73,6 +75,8 @@ export type RootStackParamList = {
 export type AuthStackParamList = {
   Welcome: undefined;
   Verification: undefined;
+  AgencyDirectory: undefined;
+  AgencyPage: {id:number};
   PublicTrips: undefined;
   Traveller: {trip?:number} | undefined;
   Login: undefined;
@@ -88,6 +92,7 @@ export type MainTabParamList = {
 };
 
 export type MoreStackParamList = {
+  Loyalty: undefined;
   SalesRules: {agency?:number}|undefined;
   DocumentSettings: {agency:number};
   Branding: {agency?:number} | undefined;
@@ -176,6 +181,8 @@ const AuthNavigator = () => {
   return <AuthStack.Navigator initialRouteName={first ? 'Welcome' : 'Login'} screenOptions={{ headerShown: false }}>
     <AuthStack.Screen name="Traveller" component={TravellerScreen}/>
     <AuthStack.Screen name="Verification" component={PublicVerification}/>
+    <AuthStack.Screen name="AgencyDirectory" component={AgencyDirectory} />
+    <AuthStack.Screen name="AgencyPage" component={AgencyPage} />
     <AuthStack.Screen name="PublicTrips" component={PublicTrips} />
     <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
     <AuthStack.Screen name="Login" component={LoginScreen} />
@@ -197,6 +204,7 @@ const MoreNavigator = () => {
       <MoreStackNav.Screen name="MoreMenu" component={MoreMenuScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
       {can(role,'Branding') && <MoreStackNav.Screen name="DocumentSettings" component={DocumentSettingsScreen} options={{title:'Documents commerciaux'}}/>}
+      {can(role,'Loyalty') && <MoreStackNav.Screen name="Loyalty" component={LoyaltyScreen} options={{title:'Fidélité voyageurs'}}/>}
       {can(role,'Branding') && <MoreStackNav.Screen name="SalesRules" component={SalesRulesScreen} options={{title:'Règles commerciales'}}/>}
       {can(role,'Branding') && <MoreStackNav.Screen name="Branding" component={BrandingScreen} options={{title:'Identité de l’agence'}}/>}
       {can(role, 'CashDay') && <MoreStackNav.Screen name="Control" component={ControlScreen} options={{ title: 'Contrôle financier' }} />}

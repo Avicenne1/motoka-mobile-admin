@@ -1,3 +1,4 @@
+import {expiryDates} from '../../api/loyaltyAlerts';
 import Constants from 'expo-constants';
 import {Platform} from 'react-native';
 import {reminders,type Notice} from '../../api/travelAlerts';
@@ -8,6 +9,14 @@ export const supported=!!native;
 const channel='voyageur';
 let queue=Promise.resolve();
 export function syncReminders(list:Notice[],enabled:boolean,prompt=false) {
+  return sync('motoka-voyage-',()=>reminders(list,Date.now()),enabled,prompt);
+}
+
+export function syncExpiry(dates:string[],enabled:boolean,prompt=false) {
+  return sync('motoka-fidelite-',()=>expiryDates(dates,Date.now()),enabled,prompt);
+}
+
+function sync(prefix:string,build:()=>{key:string;date:number;title:string}[],enabled:boolean,prompt:boolean) {
   queue=queue.catch(()=>{}).then(async()=>{
     if(!native) return;
     if(enabled && Platform.OS==='android') await native.setNotificationChannelAsync(channel,{
@@ -15,8 +24,8 @@ export function syncReminders(list:Notice[],enabled:boolean,prompt=false) {
     });
     let allowed=enabled && (await native.getPermissionsAsync()).granted;
     if(prompt && !allowed) allowed=(await native.requestPermissionsAsync()).granted;
-    const wanted=allowed?reminders(list,Date.now()):[];
-    const existing=(await native.getAllScheduledNotificationsAsync()).filter(n=>n.identifier.startsWith('motoka-voyage-'));
+    const wanted=allowed?build():[];
+    const existing=(await native.getAllScheduledNotificationsAsync()).filter(n=>n.identifier.startsWith(prefix));
     for(const n of existing) if(!wanted.some(r=>r.key===n.identifier))
       await native.cancelScheduledNotificationAsync(n.identifier);
     if(enabled && !allowed) throw new Error('Autorisez les notifications dans les réglages du téléphone.');

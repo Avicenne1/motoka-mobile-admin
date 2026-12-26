@@ -22,6 +22,9 @@ export function TripReportCard({report,title}:{report:TripReport;title:string}) 
     </View>
     {Object.entries(report.devises).map(([unit,r])=><View key={unit} style={{borderRadius:16,backgroundColor:t.background,padding:14,gap:9}}>
       <Text style={{color:t.text,fontSize:19,fontWeight:'800'}}>{cash(r.attendu,unit)} · Tarifs</Text>
+      {!!r.remises && line('Billets avant réduction',cash(r.billets+r.remises,unit))}
+      {!!r.remises && line('Remises fidélité','− '+cash(r.remises,unit),t.primary)}
+      {!!r.valeur_offerts && line('Dont trajets offerts',cash(r.valeur_offerts,unit))}
       {!!r.sieges && line('Billets ('+r.sieges+' sièges)',cash(r.billets,unit))}
       {!!r.envois && line('Colis ('+r.envois+')',cash(r.colis,unit))}
       {!!r.directs && line('Paiements directs',cash(r.directs,unit))}

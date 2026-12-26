@@ -22,6 +22,7 @@ const LoginScreen = ({ navigation }: NativeStackScreenProps<AuthStackParamList, 
   const [personal, switchSpace] = useState(false);
   const services = [
     {route:'PublicTrips',icon:'bus',name:'Trouver un voyage',hint:'Départs et réservation de sièges'},
+    {route:'AgencyDirectory',icon:'office-building-outline',name:'Agences de transport',hint:'Destinations, horaires et favoris'},
     {route:'Traveller',icon:'ticket-outline',name:'Mes voyages',hint:'Réservations et billets'},
     {route:'Verification',icon:'barcode-scan',name:'Suivi et vérification',hint:'Suivre un colis ou vérifier un billet'},
   ] as const;

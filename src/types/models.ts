@@ -332,6 +332,7 @@ export interface TrackingGPS {
 }
 
 export type TripTotals = {
+  remises?:number; valeur_offerts?:number;
   billets:number; colis:number; directs:number; sieges:number; envois:number;
   paye_billets:number; paye_colis:number; reprise:number; inconnu:number; a_verifier:number;
   du_billets:number; du_colis:number; attendu:number; paye:number; reste:number;
@@ -508,6 +509,7 @@ export interface Passager {
   expire_le?: string | null;
   duree_minutes?: number | null;
   conditions_vente?: import('../api/salesRules').SalesRules|null;
+  avantage?:import('../api/traveller').Discount|null;
   au_guichet?: boolean;
   voyageurs?: Voyageur[];
   Idpassager: number;

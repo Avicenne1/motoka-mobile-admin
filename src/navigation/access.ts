@@ -11,6 +11,7 @@ export const access = {
   Vehicules: operations,
   Courses: roles,
   Branding: managers,
+  Loyalty: managers,
   SalesRules: managers,
   CashDay: local,
   Finance: [...managers, 'adminSuccursale'],

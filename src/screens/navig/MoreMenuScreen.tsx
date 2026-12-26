@@ -25,7 +25,7 @@ interface MenuItem {
   label: string;
   description: string;
   color: string;
-  route: 'SalesRules' | 'Branding' | 'Fleet' | 'Notifications' | 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
+  route: 'Loyalty' | 'SalesRules' | 'Branding' | 'Fleet' | 'Notifications' | 'Support' | 'DriverExpense' | 'Finance' | 'Parcels' | 'Itineraries' | 'MySalaries' | 'DriverProfile' | 'Users' | 'Profile' | 'Chauffeurs' | 'Succursales' | 'Abonnements';
   badge?: number;
 }
 
@@ -39,7 +39,8 @@ const MoreMenuScreen = () => {
   const unread = useUnreadCount();
   const items: MenuItem[] = [
     { icon:'clipboard-text-clock-outline',label:'Règles commerciales',description:'Réservations, acomptes et conditions',color:tint('#0369a1','#7dd3fc'),route:'SalesRules' },
-    { icon:'palette-outline',label:'Identité de l’agence',description:'Logo, couleurs et aperçu',color:tint('#7c3aed','#c4b5fd'),route:'Branding' },
+    { icon:'star-circle-outline',label:'Fidélité voyageurs',description:'Statistiques, programme et récompenses',color:tint('#b45309','#fbbf24'),route:'Loyalty' },
+    { icon:'palette-outline',label:'Identité de l’agence',description:'Logo, couleurs et avis des voyageurs',color:tint('#7c3aed','#c4b5fd'),route:'Branding' },
     { icon: 'bell-outline', label: 'Notifications', description: 'Alertes et activité récente', color: tint('#a16207', '#fde047'),
       route: 'Notifications', badge: unread || undefined },
     { icon: 'receipt', label: 'Nouvelle dépense', description: 'Enregistrer une dépense de service', color: tint('#be123c', '#fda4af'), route: 'DriverExpense' },
@@ -82,7 +83,7 @@ const MoreMenuScreen = () => {
 
   const sections = [
     { title: 'Transport', routes: ['Parcels','Fleet','Itineraries','DriverExpense'] },
-    { title: 'Gestion et équipe', routes: ['SalesRules','Branding','Finance','Users','Succursales','Chauffeurs','Abonnements','MySalaries','DriverProfile'] },
+    { title: 'Gestion et équipe', routes: ['SalesRules','Loyalty','Branding','Finance','Users','Succursales','Chauffeurs','Abonnements','MySalaries','DriverProfile'] },
     { title: 'Compte et assistance', routes: ['Notifications','Support','Profile'] },
   ].map(group => ({ ...group, rows: menuItems.filter(item => group.routes.includes(item.route)) }));
 

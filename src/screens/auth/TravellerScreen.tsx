@@ -1,3 +1,6 @@
+import {LoyaltyNotices,useLoyaltyNotices} from './LoyaltyNotices';
+import LoyaltyWallet from './LoyaltyWallet';
+import {CompletedTrips,NewTrips,useNewTrips} from './AgencyFeedback';
 import {minimum,ruleLines} from '../../api/salesRules';
 import Recovery from './Recovery';
 import React,{useEffect,useState} from 'react';
@@ -10,7 +13,7 @@ import * as Secure from 'expo-secure-store';
 import axios from 'axios';
 import {TravelTicket} from './TravelTicket';
 import type {AuthStackParamList} from '../../navigation/AppNavigator';
-import {travellerApi as api,type Profile,type Reservation} from '../../api/traveller';
+import {travellerApi as api,choice,type Quote,type Profile,type Reservation} from '../../api/traveller';
 import {apiClient} from '../../api/client';
 import {useThemeColors} from '../../stores/themeStore';
 import FormField from '../../components/forms/FormField';
@@ -80,6 +83,42 @@ function Identity({account,done,fail}:{account?:Account;done:(value:Account)=>vo
 }
 
 type SessionProps={account:Account;fail:Fail};
+function Offers({rows,selected,choose,disabled}:{rows:Quote[];selected?:Quote;choose:(q:Quote)=>void;disabled:boolean}){
+  const t=useThemeColors();
+  if(!rows.length) return null;
+  return <View style={{gap:8}}>
+    <Text style={{color:t.text,fontWeight:'700'}}>Fidélité · {rows[0].solde} points disponibles</Text>
+    {rows.map(q=><Pressable key={q.id} accessibilityRole="button" accessibilityState={{selected:selected?.id===q.id}}
+      disabled={disabled} onPress={()=>choose(q)} style={{padding:12,gap:4,borderRadius:12,borderWidth:1,
+        borderColor:selected?.id===q.id?t.primary:t.textSecondary,backgroundColor:t.surfaceVariant}}>
+      <Text style={{color:t.text,fontWeight:'700'}}>{selected?.id===q.id?'✓ ':''}{q.nom} · {q.points} pts</Text>
+      <Text style={{color:t.text}}>− {cash(q.remise/100)} · À payer {cash(q.net/100)}</Text>
+      <Text style={{color:t.textSecondary}}>Solde après utilisation · {q.solde-q.points} pts</Text>
+    </Pressable>)}
+    <Text style={{color:t.textSecondary}}>Points réservés jusqu’à l’émission du billet. En cas d’annulation ou d’expiration, les points encore valides redeviennent disponibles.</Text>
+  </View>;
+}
+
+function CounterOffer({id,token}:{id:number;token:string}){
+  const [open,toggle]=useState(false);
+  const client=useQueryClient();
+  const t=useThemeColors();
+  const query=useQuery({queryKey:['traveller','offers',id],enabled:open,retry:false,gcTime:0,
+    queryFn:()=>api.offers(token,id)});
+  const apply=useMutation({mutationFn:(q:Quote)=>api.redeem(token,id,q),
+    onSuccess:()=>Alert.alert('Réduction appliquée','Demandez au guichet d’actualiser la réservation avant de confirmer le billet.'),
+    onError:e=>Alert.alert('Réduction indisponible',e.message),
+    onSettled:()=>client.invalidateQueries({queryKey:['traveller']})});
+  return <>
+    <Action label={open?'Fermer les offres':'Utiliser mes points au guichet'} disabled={apply.isPending} onPress={()=>toggle(!open)}/>
+    {open && (query.error?<Action label="Actualiser les offres" onPress={()=>query.refetch()}/>:!query.data?<ActivityIndicator/>:
+      !query.data.length?<Text style={{color:t.textSecondary}}>Aucune récompense utilisable pour ce trajet.</Text>:
+      <Offers rows={query.data} disabled={apply.isPending} choose={q=>Alert.alert('Utiliser '+q.points+' points ?',
+        q.nom+' · Nouveau total '+cash(q.net/100)+'. Une seule récompense par réservation.',
+        [{text:'Retour'},{text:'Appliquer',onPress:()=>apply.mutate(q)}])}/>)}
+  </>;
+}
+
 function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>void}) {
   const t=useThemeColors();
   const [seats,select]=useState<number[]>([]);
@@ -88,13 +127,17 @@ function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>v
   const query=useQuery({queryKey:['traveller','seats',account.profil.id,trip],queryFn:()=>api.seats(account.token,trip),
     retry:false,refetchInterval:20000,staleTime:0});
   const plan=query.data;
+  const [selected,pick]=useState<Quote>();
+  const offer=plan?.offres?.find(q=>q.id===selected?.id && q.version===selected.version && q.net===selected.net);
+  const free=offer?.net===0;
   const hold=useMutation({
     mutationFn:async()=>{
       if(!plan || plan.tarif_cdf==null) throw new Error('Le tarif est indisponible.');
-      return api.reserve(account.token,{version_conditions:plan.conditions?.version??0,voyage:trip,reference:ref,sieges:seats,noms:seats.map(n=>names[n].trim()),tarif_cdf:plan.tarif_cdf});
+      if(selected&&!offer) throw new Error('Actualisez votre sélection de récompense.');
+      return api.reserve(account.token,{avantage:offer?choice(offer):undefined,version_conditions:plan.conditions?.version??0,voyage:trip,reference:ref,sieges:seats,noms:seats.map(n=>names[n].trim()),tarif_cdf:plan.tarif_cdf});
     },
     onSuccess:r=>{
-      Alert.alert('Places réservées','Présentez la réservation #'+r.id+' et réglez au guichet avant le '+date(r.echeance_le)+' (Lubumbashi).');
+      Alert.alert('Places réservées','Présentez la réservation #'+r.id+' au guichet avant le '+date(r.echeance_le)+' (Lubumbashi).');
       done();
     },onError:e=>{fail(e);void query.refetch();},
   });
@@ -105,8 +148,9 @@ function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>v
   if(!plan) return <ActivityIndicator color={t.primary}/>;
   if(Date.parse(plan.limite_guichet)<=Date.now()) return <Text style={{color:t.warning}}>Réservation en ligne close. Consultez le guichet de départ.</Text>;
   const conflict=seats.some(n=>plan.occupes.includes(n)||plan.plan?.bloques.includes(n)||n>plan.capacite);
-  const total=cash(Number(plan.tarif_cdf)*seats.length);
-  const due=cash(minimum(Math.round(Number(plan.tarif_cdf)*100)*seats.length,plan.conditions?.acompte)/100);
+  const cents=offer?.net??Math.round(Number(plan.tarif_cdf)*100)*seats.length;
+  const total=cash(cents/100);
+  const due=cash(minimum(cents,plan.conditions?.acompte)/100);
   return <View style={[styles.card,{backgroundColor:t.surface,gap:12}]}>
     <Text style={[styles.heading,{color:t.text}]}>{plan.depart} → {plan.arrivee}</Text>
     <Text style={{color:t.textSecondary}}>{plan.agence} · {date(plan.depart_le)} (Lubumbashi)</Text>
@@ -115,6 +159,7 @@ function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>v
       <SeatMap capacity={plan.capacite} plan={plan.plan} selected={seats}
         occupied={new Map(plan.occupes.map(n=>[n,'reserved' as const]))}
         toggle={hold.isPending?undefined:n=>{
+          pick(undefined);
           if(seats.includes(n)) select(seats.filter(v=>v!==n));
           else if(seats.length>=20) Alert.alert('20 voyageurs maximum par réservation.');
           else {
@@ -122,10 +167,13 @@ function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>v
             select([...seats,n]);
           }
         }}/>
-      {conflict && <Action label="Places indisponibles · Refaire le choix" onPress={()=>select([])}/>}
+      {conflict && <Action label="Places indisponibles · Refaire le choix" onPress={()=>{pick(undefined);select([]);}}/>}
       {seats.map(n=><FormField key={n} label={'Nom du voyageur · siège '+n} value={names[n]??''} maxLength={100}
         editable={!hold.isPending} onChangeText={v=>setNames(prev=>({...prev,[n]:v}))}/>)}
-      <Text style={{color:t.text,fontWeight:'700'}}>Paiement en espèces au guichet</Text>
+      {seats.length===1 && <Offers rows={plan.offres??[]} selected={offer} disabled={hold.isPending} choose={pick}/>}
+      {seats.length>1 && !!plan.offres?.length && <Text style={{color:t.textSecondary}}>Les récompenses sont disponibles pour une réservation individuelle.</Text>}
+      {selected && <Action label={offer?'Conserver mes points':'Offre modifiée · Retirer la sélection'} disabled={hold.isPending} onPress={()=>pick(undefined)}/>}
+      <Text style={{color:t.text,fontWeight:'700'}}>{free?'Trajet offert · Billet à retirer au guichet':'Paiement en espèces au guichet'}</Text>
       <Text style={{color:t.textSecondary}}>{plan.guichet} · {plan.adresse}</Text>
       {plan.conditions && <View style={{gap:6,backgroundColor:t.surfaceVariant,padding:12,borderRadius:12}}>
         <Text style={{color:t.text,fontWeight:'700'}}>Conditions de {plan.agence}</Text>
@@ -133,10 +181,10 @@ function Reserve({account,trip,fail,done}:SessionProps & {trip:number;done:()=>v
         <Text style={{color:t.text}}>Une réservation payée doit être traitée par l’agence pour toute annulation.</Text>
       </View>}
       {!!seats.length && <Text style={{color:t.text,fontWeight:'700'}}>Minimum à régler · {due}</Text>}
-      <Text style={{color:t.textSecondary}}>Réglez avant le {date(plan.limite_guichet)} (Lubumbashi). Passé ce délai, vos places seront libérées. Les billets seront émis dès l’encaissement.</Text>
-      <Action disabled={hold.isPending||query.isFetching||conflict||!seats.length||seats.some(n=>!names[n]?.trim())}
+      <Text style={{color:t.textSecondary}}>{free?'Présentez-vous au guichet avant le':'Réglez avant le'} {date(plan.limite_guichet)} (Lubumbashi). Passé ce délai, vos places seront libérées. {free?'Aucun paiement requis.':'Les billets seront émis dès l’encaissement.'}</Text>
+      <Action disabled={hold.isPending||!!selected&&!offer||query.isFetching||conflict||!seats.length||seats.some(n=>!names[n]?.trim())}
         label={hold.isPending?'Réservation…':'Réserver · '+total}
-        onPress={()=>Alert.alert('Payer au guichet ?', 'Sièges '+seats.join(', ')+' · Total '+total+' · Minimum '+due+' à régler au guichet avant le '+date(plan.limite_guichet)+' (Lubumbashi).',[
+        onPress={()=>Alert.alert(free?'Retirer le billet au guichet ?':'Payer au guichet ?', (offer?offer.points+' points · ':'')+'Sièges '+seats.join(', ')+' · Total '+total+(free?' · Retrait avant le ':' · Minimum '+due+' à régler au guichet avant le ')+date(plan.limite_guichet)+' (Lubumbashi).',[
           {text:'Retour'},{text:'Confirmer',onPress:()=>hold.mutate()},
         ])}/>
     </>}
@@ -157,6 +205,7 @@ function Booking({row,cancel,busy,token}:{row:Reservation;token?:string;cancel:(
       <Text style={{color:t.text,fontWeight:'700'}}>Conditions de la réservation</Text>
       {ruleLines(row.conditions).map(line=><Text key={line} style={{color:t.textSecondary}}>{line}</Text>)}
     </View>}
+    {row.avantage && <Text style={{color:t.primary}}>{row.avantage.nom} · {row.avantage.points} pts · Réduction de {cash(row.avantage.remise/100)}</Text>}
     <Text style={{color:t.text}}>Total · {cash(Number(row.tarif_cdf)*row.voyageurs.length)}   Payé · {cash(Number(row.paye_cdf))}</Text>
     {row.voyageurs.map(p=><View key={p.siege} style={{gap:6}}>
       <Text style={{color:t.text}}>{p.nom} · Siège {p.siege}{p.embarque?' · Embarqué':''}</Text>
@@ -169,9 +218,10 @@ function Booking({row,cancel,busy,token}:{row:Reservation;token?:string;cancel:(
       </>}
     </View>)}
     {row.etat==='attente' && <>
+      {token && row.au_guichet && !row.avantage && row.voyageurs.length===1 && Number(row.tarif_cdf)>0 && <CounterOffer token={token} id={row.id}/>}
       {row.au_guichet && <Text style={{color:t.text}}>Présentez la référence #{row.id} au guichet de départ · {row.guichet}, {row.adresse}</Text>}
       {row.au_guichet && !!row.echeance_le && <Text style={{color:t.text}}>Minimum au guichet · {cash(minimum(Math.round(Number(row.tarif_cdf)*100)*row.voyageurs.length,row.conditions?.acompte)/100)}</Text>}
-      {!!row.echeance_le && <Text style={{color:t.warning}}>{row.au_guichet?'Paiement en espèces':'Émission des billets'} avant le {date(row.echeance_le)} (Lubumbashi).</Text>}
+      {!!row.echeance_le && <Text style={{color:t.warning}}>{row.au_guichet&&Number(row.tarif_cdf)>0?'Paiement en espèces':'Émission des billets'} avant le {date(row.echeance_le)} (Lubumbashi).</Text>}
       <Action danger disabled={busy} label="Annuler la réservation" onPress={()=>Alert.alert('Libérer toutes les places ?',row.depart+' → '+row.arrivee,
         [{text:'Conserver'},{text:'Annuler la réservation',style:'destructive',onPress:cancel}])}/>
     </>}
@@ -275,7 +325,10 @@ export default function TravellerScreen({navigation,route}:NativeStackScreenProp
   const trip=route.params?.trip;
   const [tab,change]=useState<'alerts'|'home'|'reserve'|'history'|'profile'>(trip?'reserve':'home');
   const [account,setAccount]=useState<Account>();
+  const departures=useNewTrips(account);
   const alerts=useTravelAlerts(account?.token??'',account?.profil.id??0,tab!=='home');
+  const loyalty=useLoyaltyNotices(account,alerts);
+  const [showCards,openCards]=useState(false);
   const [loading,setLoading]=useState(true);
   const [fallback,setFallback]=useState<Snapshot>();
   const [attempt,retry]=useState(0);
@@ -287,6 +340,7 @@ export default function TravellerScreen({navigation,route}:NativeStackScreenProp
     setLoading(true);
     change(trip?'reserve':'home');
     setFallback(undefined);
+    openCards(false);
     setAccount(undefined);
     client.removeQueries({queryKey:['traveller']});
     try {
@@ -343,7 +397,8 @@ export default function TravellerScreen({navigation,route}:NativeStackScreenProp
       }},
     ]);
   };
-  const options=[{value:'home' as const,label:'Accueil'},{value:'history' as const,label:'Mes voyages'},{value:'alerts' as const,label:alerts.items.length?'Alertes ('+alerts.items.length+')':'Alertes'},{value:'profile' as const,label:'Profil'}];
+  const count=loyalty.unread+alerts.items.length+(departures.data?.length??0);
+  const options=[{value:'home' as const,label:'Accueil'},{value:'history' as const,label:'Mes voyages'},{value:'alerts' as const,label:count?'Alertes ('+count+')':'Alertes'},{value:'profile' as const,label:'Profil'}];
   return <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10,padding:10}}>
       <Pressable accessibilityLabel="Retour" accessibilityRole="button" onPress={()=>navigation.goBack()} style={{padding:10}}>
@@ -361,8 +416,11 @@ export default function TravellerScreen({navigation,route}:NativeStackScreenProp
         <Text style={{color:t.text,fontSize:20,fontWeight:'800'}}>Bonjour {account.profil.nom}</Text>
         <ChoiceRow<typeof tab> label="Espace voyageur" selected={tab} select={change}
           options={trip?[{value:'reserve',label:'Réserver'},...options]:options}/>
+        {tab==='alerts' && <LoyaltyNotices feed={loyalty} wallet={()=>{openCards(true);change('profile');}}/>}
+        {tab==='alerts' && <NewTrips query={departures} visit={id=>navigation.replace('AgencyPage',{id})}/>}
         {tab==='alerts' && <TravellerAlerts alerts={alerts} history={()=>change('history')}/>}
         {tab==='profile' && <>
+          <LoyaltyWallet initiallyOpen={showCards} token={account.token} id={account.profil.id}/>
           <AppearanceCard/>
           <PasswordCard token={account.token} fail={fail}/>
           <Identity account={account} done={a=>{setAccount(current=>current?.token===a.token?a:current);Alert.alert('Profil enregistré');}} fail={fail}/>
@@ -373,7 +431,9 @@ export default function TravellerScreen({navigation,route}:NativeStackScreenProp
           change('history');
         }}/>}
         {(tab==='history'||tab==='home') && <>
+          {tab==='history' && <CompletedTrips account={account}/>}
           {tab==='home' && <History key="home" account={account} fail={fail} openHistory={()=>change('history')}/>}
+          <Action label="Agences et favoris" onPress={()=>navigation.replace('AgencyDirectory')}/>
           <Action label="Suivre un colis ou vérifier un billet" onPress={()=>navigation.navigate('Verification')}/>
           <Action label="Trouver un voyage" onPress={()=>{
             if(navigation.getState().routes.at(-2)?.name==='PublicTrips') navigation.goBack();

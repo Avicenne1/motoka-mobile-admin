@@ -137,7 +137,7 @@ function Bookings({ course, refresh, refreshing, reserve }: { reserve: boolean; 
       if (action === 'counter' && id) {
         const booking=course.passagers?.find(p=>p.Idpassager===id);
         if(!booking) throw new Error('Actualisez la liste des réservations.');
-        await passagersApi.collectAtCounter(id,collected??ticketCents(booking));
+        await passagersApi.collectAtCounter(id,collected??ticketCents(booking),ticketCents(booking));
         Alert.alert('Encaissement enregistré','Les billets sont disponibles dans Mes voyages.');
         setCounterOnly(false);
       }
@@ -262,6 +262,8 @@ function Bookings({ course, refresh, refreshing, reserve }: { reserve: boolean; 
         {row.conditions_vente?.embarquement!=null && course.departureTime && <Text style={secondary}>
           Fin de l’embarquement · {new Date(Date.parse(course.departureTime)-row.conditions_vente.embarquement*60000).toLocaleString('fr-FR',{timeZone:'Africa/Lubumbashi'})} (Lubumbashi)
         </Text>}
+        {row.avantage && <Text style={secondary}>{row.avantage.nom} · {row.avantage.points} pts · {money(row.avantage.initial)} − {money(row.avantage.remise)} = {money(row.avantage.net)}</Text>}
+        {pendingCounter(row) && !row.avantage && row.nombre_sieges===1 && <Action label="Actualiser après utilisation des points" disabled={busy} onPress={refresh}/>}
         {row.au_guichet && <Text style={{color:theme.primary,fontWeight:'700'}}>Guichet · Réservation #{row.Idpassager}</Text>}
         {!!row.telephone && <Text style={secondary}>{row.telephone}</Text>}
         <Text style={text}>{row.nombre_sieges} place{row.nombre_sieges>1?'s':''} · {(ticketCents(row) / 100).toLocaleString('fr-FR')} {row.devise}</Text>

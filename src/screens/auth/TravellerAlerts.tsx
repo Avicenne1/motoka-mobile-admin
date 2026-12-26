@@ -5,19 +5,19 @@ import {useQuery} from '@tanstack/react-query';
 import {travellerApi} from '../../api/traveller';
 import {apiClient} from '../../api/client';
 import {notices,type Notice} from '../../api/travelAlerts';
-import {supported,syncReminders} from './travelReminders';
+import {supported,syncReminders,syncExpiry} from './travelReminders';
 import {Action,styles} from '../users/shared';
 import {useThemeColors} from '../../stores/themeStore';
 
 const key='motoka.traveller.alerts';
-type Saved={token:string;server?:string;enabled:boolean;items:Notice[]};
+type Saved={token:string;server?:string;enabled:boolean;expiry?:boolean;items:Notice[]};
 let write=Promise.resolve();
 function persist(value?:Saved) {
   write=write.catch(()=>{}).then(()=>value?Secure.setItemAsync(key,JSON.stringify(value)):Secure.deleteItemAsync(key));
   return write;
 }
 export function clearAlerts() {
-  return Promise.all([persist(),syncReminders([],false)]);
+  return Promise.all([persist(),syncReminders([],false),syncExpiry([],false)]);
 }
 
 export function useTravelAlerts(token:string,id:number,poll:boolean) {
@@ -55,7 +55,8 @@ export function useTravelAlerts(token:string,id:number,poll:boolean) {
       set(old=>old?.token===token?{...old,enabled:!active.enabled}:old);
     } catch(e) {Alert.alert('Rappels',e instanceof Error?e.message:'Rappels indisponibles');}
   };
-  return {items:active?.items??[],enabled:active?.enabled,error,toggle,query};
+  const setExpiry=(value:boolean)=>set(old=>old?.token===token?{...old,expiry:value}:old);
+  return {expiry:!!active?.expiry,ready:!!active,setExpiry,items:active?.items??[],enabled:active?.enabled,error,toggle,query};
 }
 
 export function TravellerAlerts({alerts,history}:{alerts:ReturnType<typeof useTravelAlerts>;history:()=>void}) {
