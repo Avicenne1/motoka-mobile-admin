@@ -36,23 +36,23 @@ export const colisApi = {
   async payments(id:number) {
     return (await apiClient.get<{data:ParcelReceipt[];paye_centimes:number;reprise?:{centimes:number;justificatif:string;agent_id:number}|null}>('/colis/'+id+'/reglements')).data;
   },
-  async pay(id:number,input:ParcelMovement & {paye_avant:number}) {
+  async pay(id:number,input:ParcelMovement & {paye_avant:number;dernier_recu:number}) {
     return (await apiClient.post<{data:ParcelReceipt}>('/colis/'+id+'/reglements',input)).data.data;
   },
   async trips(id:number,page=1) {
     return pageOf((await apiClient.get<PaginatedResponse<ParcelTrip>>('/colis/'+id+'/courses',{params:{page}})).data);
   },
-  async getAll(page = 1, Idagence?: number, code?: string, statut?: string, course?: number) {
+  async getAll(page = 1, Idagence?: number, code?: string, statut?: string, course?: number, signal?: AbortSignal) {
     const params = { page, compact:1, Idagence, code: code || undefined, statut: statut || undefined,
       pour_course: course, libre: course ? 1 : undefined };
     const read = async () => {
-      const response = await apiClient.get<PaginatedResponse<Colis>>('/colis', { params });
+      const response = await apiClient.get<PaginatedResponse<Colis>>('/colis', { params, signal });
       return pageOf(response.data);
     };
     try {
       return await read();
     } catch (error) {
-      if (!(error instanceof InvalidPageError)) throw error;
+      if (signal?.aborted || !(error instanceof InvalidPageError)) throw error;
       // Retry only a malformed successful GET, never a mutation or an HTTP rejection.
       await new Promise(resolve=>setTimeout(resolve,350));
       return read();

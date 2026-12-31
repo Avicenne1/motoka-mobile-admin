@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import ChoiceRow from '../../components/ChoiceRow';
 import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 
@@ -106,7 +108,7 @@ const AgenceListScreen = () => {
     queryFn: ({ pageParam }) => agencesApi.getAll(pageParam, filterStatus, term, plan),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-  const agences = data?.pages.flatMap(page => page.data) ?? [];
+  const agences = uniqueRows(data?.pages, row => row.Idagence);
   const loadMore = () => {
     if (!isFetching && hasNextPage && !error) void fetchNextPage();
   };
@@ -118,14 +120,9 @@ const AgenceListScreen = () => {
     { label: 'Fermées', value: 'ferme' },
   ];
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="office-building-outline" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucune agence trouvée
-      </Text>
-    </View>
-  );
+  const renderEmpty = () => <EmptyState icon="office-building-outline" title="Aucune agence trouvée"
+    subtitle={search ? 'Essayez un autre terme ou effacez la recherche.' : undefined}
+    actionLabel={search ? 'Effacer la recherche' : undefined} onAction={()=>setSearch('')} />;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>

@@ -1,3 +1,4 @@
+import { FieldError } from './FeedbackScroll';
 // src/components/forms/FormField.tsx
 import React from 'react';
 import {
@@ -52,9 +53,7 @@ const FormField: React.FC<FormFieldProps> = ({
         />
       </View>
       {error && (
-        <Text style={[styles.errorText, { color: theme.error }]}>
-          <MaterialCommunityIcons name="alert-circle" size={12} /> {error}
-        </Text>
+        <FieldError message={error} />
       )}
     </View>
   );

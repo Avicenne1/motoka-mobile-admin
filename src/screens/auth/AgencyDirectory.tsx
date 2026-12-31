@@ -1,3 +1,6 @@
+import { uniqueRows } from '../../api/listPolicy';
+import { ListSkeleton } from '../../components/ListHeader';
+import EmptyState from '../../components/list/EmptyState';
 import React,{useCallback,useEffect,useState} from 'react';
 import {ActivityIndicator,Alert,FlatList,Pressable,ScrollView,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -77,7 +80,7 @@ export function AgencyDirectory({navigation}:DirectoryProps){
   const blocked=only && !favorites.token;
   return <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
     <Header title="Agences de transport" back={()=>navigation.goBack()}/>
-    <FlatList data={blocked?[]:query.data?.pages.flatMap(p=>p.data)??[]} keyExtractor={item=>String(item.id)}
+    <FlatList data={blocked?[]:uniqueRows(query.data?.pages, row => row.id)} keyExtractor={item=>String(item.id)}
       keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}
       refreshing={!blocked && query.isRefetching} onRefresh={()=>{if(!blocked)void query.refetch();}}
       onEndReached={()=>{if(!blocked && query.hasNextPage&&!query.isFetching&&!query.error)void query.fetchNextPage();}}
@@ -89,8 +92,8 @@ export function AgencyDirectory({navigation}:DirectoryProps){
       ListEmptyComponent={blocked?favorites.loading?<ActivityIndicator/>:favorites.error?
         <Action label="Recharger les favoris" onPress={favorites.retry}/>:
         <Action label="Se connecter à l’espace voyageur" onPress={()=>navigation.navigate('Traveller')}/>:
-        query.isLoading?<ActivityIndicator color={t.primary}/>:query.error?null:
-        <Text style={{color:t.textSecondary}}>{only?'Aucun favori avec un départ correspondant.':'Aucune agence avec un départ correspondant.'}</Text>}
+        query.isLoading?<ListSkeleton/>:query.error?null:
+        <EmptyState icon="office-building-outline" title={only?'Aucun favori avec un départ correspondant.':'Aucune agence avec un départ correspondant.'} />}
       ListFooterComponent={!blocked && query.error?<Action label="Réessayer" onPress={()=>query.refetch()}/>:query.isFetchingNextPage?<ActivityIndicator/>:null}
       renderItem={({item})=><Pressable accessibilityRole="button" onPress={()=>navigation.push('AgencyPage',{id:item.id})}
         style={[styles.card,{backgroundColor:t.surface,gap:10,borderLeftWidth:4,borderLeftColor:item.couleur}]}>
@@ -148,7 +151,7 @@ function Profile({agency,navigation,reload}:{agency:AgencyProfile;navigation:Pro
   }
   return <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
     <Header title="Fiche de l’agence" back={()=>navigation.goBack()}/>
-    <FlatList data={trips.data?.pages.flatMap(p=>p.data)??[]} keyExtractor={item=>String(item.id)}
+    <FlatList data={uniqueRows(trips.data?.pages, row => row.id)} keyExtractor={item=>String(item.id)}
       contentContainerStyle={styles.page} refreshing={trips.isRefetching} onRefresh={()=>{reload();void trips.refetch();}}
       onEndReached={()=>{if(trips.hasNextPage&&!trips.isFetching&&!trips.error)void trips.fetchNextPage();}}
       ListHeaderComponent={<View style={{gap:14}}>
@@ -184,7 +187,7 @@ function Profile({agency,navigation,reload}:{agency:AgencyProfile;navigation:Pro
         </ScrollView>
         <Text style={{color:t.textSecondary}}>Horaires de Lubumbashi · Tarifs par personne</Text>
       </View>}
-      ListEmptyComponent={trips.isLoading?<ActivityIndicator/>:trips.error?null:<Text style={{color:t.textSecondary}}>Aucun départ disponible.</Text>}
+      ListEmptyComponent={trips.isLoading?<ListSkeleton/>:trips.error?null:<EmptyState icon="bus-clock" title="Aucun départ disponible." />}
       ListFooterComponent={trips.error?<Action label="Recharger les départs" onPress={()=>trips.refetch()}/>:trips.isFetchingNextPage?<ActivityIndicator/>:null}
       renderItem={({item})=><TripCard trip={item} reserve={()=>navigation.navigate('Traveller',{trip:item.id})}/>}/>
   </SafeAreaView>;

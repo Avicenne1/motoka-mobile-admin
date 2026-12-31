@@ -38,8 +38,7 @@ export async function enableDevice(prompt: boolean) {
   return notificationsApi.register(token, Platform.OS);
 }
 
-export function usePushNavigation() {
-  const ref = useNavigationContainerRef<RootStackParamList>();
+export function usePushNavigation(ref: ReturnType<typeof useNavigationContainerRef<RootStackParamList>>) {
   const session = useAuthStore(s => s.token);
   const client = useQueryClient();
   useEffect(() => {

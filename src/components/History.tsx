@@ -1,3 +1,4 @@
+import { uniqueItems, uniqueRows } from '../api/listPolicy';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,20 +65,14 @@ export default function History<T>({ url, title, group, params = {}, identify, r
     <Text style={{ color: t.error }}>{error.message} · Réessayer</Text>
   </Pressable>;
   const total = preview.data?.total;
-  const rows = React.useMemo(() => {
-    const unique = new Map<number, T>();
-    for (const page of list.data?.pages ?? []) {
-      for (const item of page.data) unique.set(identify(item), item);
-    }
-    return Array.from(unique.values());
-  }, [list.data, identify]);
+  const rows = React.useMemo(() => uniqueRows(list.data?.pages, identify), [list.data, identify]);
   return <View style={{ gap: 8 }}>
     <Text style={{ color: t.text, fontSize: 17, fontWeight: '700' }}>{title}{total != null ? ' (' + total + ')' : ''}</Text>
     {preview.data?.cout_total != null && <Text style={{ color: t.textSecondary }}>Coût total · {Number(preview.data.cout_total).toLocaleString('fr-FR')} CDF</Text>}
     {preview.isLoading && <ActivityIndicator color={t.primary}/>}
     {preview.error && retry(preview.error, preview.refetch)}
     {total === 0 && <Text style={{ color: t.textSecondary }}>Aucun résultat.</Text>}
-    {preview.data?.data.map(row)}
+    {uniqueItems(preview.data?.data ?? [], identify).map(row)}
     {!!total && (total > 5 || courses) && <Pressable accessibilityRole="button" onPress={() => { reset(); show(true); }}
       style={{ backgroundColor: t.primary + '16', padding: 13, borderRadius: 12 }}>
       <Text style={{ textAlign: 'center', color: t.primary, fontWeight: '700' }}>{courses ? 'Voir toutes les courses' : 'Voir tout'}</Text>

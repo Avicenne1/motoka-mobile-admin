@@ -1,3 +1,4 @@
+import { useJournal } from '../../offline/journal';
 import { DocumentActions } from '../../components/DocumentActions';
 import React, { useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
@@ -9,7 +10,7 @@ import { useThemeColors } from '../../stores/themeStore';
 import { useAuthStore } from '../../stores/authStore';
 import type { Passager, ModePaiementEnum } from '../../types/models';
 import { Action } from '../users/shared';
-import { balance, cents, methods, money, Payment, Receipt, receiptText } from './payments';
+import { balance, paymentState, cents, methods, money, Payment, Receipt, receiptText } from './payments';
 
 export default function TicketPayments({ row }: { row: Passager }) {
   const theme = useThemeColors();
@@ -25,9 +26,17 @@ export default function TicketPayments({ row }: { row: Passager }) {
   const [retry, remember] = useState<Payment>();
   const url = '/passagers/' + row.Idpassager + '/reglements';
   const key = ['reglements', row.Idpassager];
-  const history = useQuery({ queryKey: key, enabled: show, gcTime: 0,
-    queryFn: async () => (await apiClient.get<{ data: Receipt[] }>(url)).data.data });
+  const offline = useJournal(s => s.offline);
+  const history = useQuery({ queryKey: key, enabled: !offline && show, gcTime: 0,
+    queryFn: async () => {
+      const receipts=(await apiClient.get<{data:Receipt[]}>(url)).data?.data;
+      if(!Array.isArray(receipts)) throw new Error('Historique des reçus indisponible.');
+      return receipts;
+    } });
   const total = balance(row);
+  const snapshot=paymentState(total.paid,history.data);
+  const refresh=()=>Promise.all([key,['course',row.Idcource],['courses'],['finance'],['cashDay']]
+    .map(queryKey=>client.invalidateQueries({queryKey})));
   const person = row.voyageurs?.find(v => String(v.id) === target);
   const { paid, due } = balance(row, person);
   const max = refund ? paid : due;
@@ -35,20 +44,38 @@ export default function TicketPayments({ row }: { row: Passager }) {
   const label = refund ? 'Rembourser' : 'Encaisser';
   const subject = person ? 'Siège ' + person.siege + ' · ' + person.nom : 'Réservation complète';
   const text = { color: theme.text };
+  function confirmed(receipt:Receipt){
+    remember(undefined); enter(''); explain(''); reverse(false); setOperator(false);
+    Alert.alert('Opération enregistrée',receiptText(receipt,row));
+  }
   const action = useMutation({
     mutationFn: async (payment: Payment) => (await apiClient.post<{data: Receipt}>(url, payment)).data.data,
-    onSuccess: receipt => {
-      remember(undefined); enter(''); explain(''); reverse(false); setOperator(false);
-      Alert.alert('Opération enregistrée', receiptText(receipt, row));
+    onSuccess: confirmed,
+    onError: async (error,attempt) => {
+      const latest=await history.refetch();
+      const receipt=latest.data?.find(item=>item.reference===attempt.reference);
+      if(receipt && receipt.agent_id===useAuthStore.getState().user?.id &&
+         receipt.centimes===attempt.centimes && receipt.mode===attempt.mode && receipt.nature===attempt.nature){
+        confirmed(receipt);
+        return;
+      }
+      if (!useJournal.getState().offline) enter('');
+      Alert.alert('Vérifiez l’historique avant de réessayer',error.message);
     },
-    onError: e => Alert.alert('Vérifiez l’historique avant de réessayer', e.message),
     onSettled: async () => {
-      await Promise.all([key, ['course', row.Idcource], ['courses']].map(queryKey => client.invalidateQueries({ queryKey })));
+      await refresh();
     },
   });
   function confirm() {
-    const details = { annulation_agence:refund && operator ? true : undefined, nature: refund ? 'remboursement' as const : 'paiement' as const, mode,
+    if(!snapshot || history.isFetching || history.error) return;
+    const details = { ...snapshot, annulation_agence:refund && operator ? true : undefined, nature: refund ? 'remboursement' as const : 'paiement' as const, mode,
       centimes: amount, voyageur_id: person?.id, motif: refund ? reason.trim() : undefined };
+    const prior=retry && history.data?.find(item=>item.reference===retry.reference);
+    if(prior){
+      remember(undefined); enter('');
+      Alert.alert('Reçu déjà enregistré',receiptText(prior,row));
+      return;
+    }
     const reference = retry && JSON.stringify({ ...retry, reference: undefined }) === JSON.stringify(details)
       ? retry.reference : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     const body = { ...details, reference };
@@ -82,7 +109,11 @@ export default function TicketPayments({ row }: { row: Passager }) {
               onSelect={v=>setOperator(v==='agence')} options={[{value:'client',label:'Demande du client'},{value:'agence',label:'Course annulée par l’agence'}]}/>}
           {refund && operator && <Text style={{color:theme.warning}}>Exception au délai client. Justifiez la suppression prévue du départ. Après les remboursements, annulez la course.</Text>}
           {refund && <FormField label="Motif du remboursement" value={reason} onChangeText={explain} required maxLength={operator?220:255} />}
-          <Action label={label} danger={refund} disabled={action.isPending || !amount || amount > max || (refund && (operator?reason.trim().length<3||reason.length>220:!reason.trim()))}
+          {history.data && !snapshot && !history.isFetching && <>
+            <Text style={{color:theme.warning}}>Les reçus et le solde affiché ne correspondent pas. Actualisez le dossier avant de poursuivre.</Text>
+            <Action label="Actualiser le dossier" onPress={()=>void refresh()}/>
+          </>}
+          <Action label={label} danger={refund} disabled={offline || !snapshot || !!history.error || history.isFetching || action.isPending || !amount || amount > max || (refund && (operator?reason.trim().length<3||reason.length>220:!reason.trim()))}
             onPress={confirm} />
         </>}
       </>}

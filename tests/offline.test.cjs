@@ -125,3 +125,89 @@ test('les copies du chauffeur excluent les listes, expirent et restent liées à
     assert.equal(state().copies.length,0);
   } finally { Date.now = now; }
 });
+
+test('coupure : aucune création ou vente différée, reprise après vérification du compte', async () => {
+  const remove = journal.installOfflineGuard();
+  const original = apiClient.defaults.adapter;
+  try {
+    await journal.connect(user, bearer);
+    apiClient.defaults.adapter = network;
+    await journal.synchronize();
+    assert.equal(state().offline, true);
+    const sent = [];
+    apiClient.defaults.adapter = async config => { sent.push(config.url); return ok(config); };
+    for (const url of ['/courses','/colis','/passagers/12/reglements','/colis/10/reglements']) {
+      await assert.rejects(apiClient.post(url,{}), /Aucun envoi/);
+    }
+    assert.equal(state().operations.length, 0);
+    assert.deepEqual(sent, []);
+    await journal.synchronize();
+    assert.equal(state().offline, false);
+    assert.deepEqual(sent, ['/me']);
+    await apiClient.post('/courses', {});
+    assert.deepEqual(sent, ['/me','/courses']);
+  } finally {
+    remove();
+    apiClient.defaults.adapter = original;
+  }
+});
+
+const { draftKey, saveDraft, loadDraft, clearDraft } = require('../src/offline/drafts');
+test('brouillons isolés par serveur, agent, rôle, agence, succursale et course', async () => {
+  const args = ['https://beni/api', 5, 'adminAgence', 7, 2, 'parcel.trip.16'];
+  const key = draftKey(...args);
+  const data = { sender: 'Éric', reference: 'same-ref', description: '📦'.repeat(600), deposit: '50' };
+  await saveDraft(key, data);
+  assert.deepEqual((await loadDraft(key)).value, data);
+  for (const [index, other] of ['https://goma/api',6,'dispatcher',8,3,'parcel.trip.17'].entries()) {
+    const changed = [...args];
+    changed[index] = other;
+    assert.equal(await loadDraft(draftKey(...changed)), null);
+  }
+  await Promise.all([saveDraft(key,{sender:'A'}),saveDraft(key,{sender:'B'}),clearDraft(key)]);
+  assert.equal(await loadDraft(key), null);
+  assert.ok(![...secure.values()].some(value => value.includes('same-ref')));
+});
+
+test('une écriture interrompue conserve la dernière saisie complète', async () => {
+  const key = draftKey('localhost',1,'superAdmin',0,0,'course');
+  const first = { creationRef:'abc', formData:{nomCourse:'Beni'} };
+  await saveDraft(key,first);
+  const original = secureStore.setItemAsync;
+  try {
+    secureStore.setItemAsync = (k,v) => k === key ? Promise.reject(new Error('stockage plein')) : original(k,v);
+    await assert.rejects(saveDraft(key,{creationRef:'abc',formData:{nomCourse:'Goma'}}),/stockage plein/);
+  } finally { secureStore.setItemAsync = original; }
+  assert.deepEqual((await loadDraft(key)).value, first);
+});
+
+test('centre : brouillons triés, dédoublonnés, isolés et retirés après confirmation', async () => {
+  const {listDrafts} = require('../src/offline/drafts');
+  const prefix = draftKey('localhost',1,'adminAgence',7,0,'');
+  const other = draftKey('localhost',2,'adminAgence',7,0,'');
+  await saveDraft(prefix+'parcel.trip.17',{reference:'private'});
+  await saveDraft(prefix+'parcel.trip.17',{reference:'updated'});
+  await saveDraft(other+'parcel.trip.88',{});
+  await saveDraft(prefix+'parcel',{});
+  await saveDraft(prefix+'course',{});
+  const {entries,incomplete} = await listDrafts(prefix);
+  assert.equal(incomplete,false);
+  assert.equal(entries.length,3);
+  assert.equal(entries.find(e=>e.trip)?.trip,17);
+  assert.ok(entries.every((e,i)=>!i || e.at<=entries[i-1].at));
+  assert.ok(!JSON.stringify(entries).includes('updated'));
+  await clearDraft(prefix+'parcel.trip.17');
+  assert.equal((await listDrafts(prefix)).entries.length,2);
+  assert.equal((await listDrafts(other)).entries[0].trip,88);
+});
+
+test('centre : indexation des anciens colis ouverts et lecture partielle', async () => {
+  const {listDrafts} = require('../src/offline/drafts');
+  const prefix = draftKey('localhost',1,'adminAgence',7,0,'');
+  await write(prefix+'parcel.trip.25',{at:1,value:{reference:'old'}});
+  await loadDraft(prefix+'parcel.trip.25');
+  secure.set(prefix+'course','broken');
+  const result = await listDrafts(prefix);
+  assert.equal(result.incomplete,true);
+  assert.equal(result.entries[0].trip,25);
+});

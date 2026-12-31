@@ -1,3 +1,8 @@
+import { useWindowDimensions } from 'react-native';
+import EmptyState from '../../components/list/EmptyState';
+import { InvalidPageError } from '../../api/response';
+import { useScreenActive } from '../../hooks/useScreenActive';
+import { listInterval, uniqueRows } from '../../api/listPolicy';
 import ChoiceRow from '../../components/ChoiceRow';
 import { ListSkeleton } from '../../components/ListHeader';
 import { can } from '../../navigation/access';
@@ -18,7 +23,7 @@ import {
 } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
-import { coursesApi } from '../../api/courses';
+import { coursesApi, CourseUnavailable } from '../../api/courses';
 import { Course, StatutCourseEnum } from '../../types/models';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -72,6 +77,8 @@ function Trip({ course, open }: { course: Course; open: () => void }) {
 }
 
 export default function CourseListScreen() {
+  const {width,fontScale} = useWindowDimensions();
+  const compact = width / fontScale < 390;
   const t = useThemeColors();
   const { role, user } = useAuthStore();
   const nav = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
@@ -83,26 +90,31 @@ export default function CourseListScreen() {
     const timer = setTimeout(() => find(input.trim()), 300);
     return () => clearTimeout(timer);
   }, [input]);
+  const { active, offline } = useScreenActive();
   const q = useInfiniteQuery({
-    queryKey: ['courses','list',user?.id,status,search,booking], refetchInterval: 30000, initialPageParam: 1,
-    queryFn: ({ pageParam }) => coursesApi.getAll(pageParam,booking ? undefined : status,true,search,booking),
-    retry: (n,e) => n < 2 && /Liste API|liste API|incomplète|connexion|serveur/i.test(e.message),
+    queryKey: ['courses','list',user?.id,role,user?.Idagence,user?.Idsuccursale,status,search,booking],
+    enabled: active, gcTime: 30 * 60 * 1000,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => coursesApi.getAll(pageParam,booking ? undefined : status,true,search,booking,signal),
+    staleTime: query => (query.state.data?.pages.length ?? 0) > 1 ? 60000 : 10000,
+    refetchInterval: query => listInterval(active, query.state.data?.pages.length ?? 0, 30000),
+    retry: (n,e) => !(e instanceof CourseUnavailable) && n < 2 && (e instanceof InvalidPageError || /connexion|serveur/i.test(e.message)),
     retryDelay: n => 500*(n+1),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page+1 : undefined,
   });
-  const results = q.data?.pages.flatMap(p => p.data) ?? [];
+  const results = q.error instanceof CourseUnavailable ? [] : uniqueRows(q.data?.pages, row => row.Idcource);
   return <View style={{ flex:1,backgroundColor:t.background }}>
     <View style={{paddingHorizontal:16,paddingTop:12,backgroundColor:t.surface,gap:12}}>
       <View style={[s.row,{flexWrap:'wrap'}]}>
         <Text style={{color:t.text,minWidth:100,fontSize:25,fontWeight:'800',flex:1}}>{booking ? 'Réserver' : 'Courses'}</Text>
-        {role && ['adminAgence','superAdmin','adminSuccursale','dispatcher'].includes(role) &&
+        {can(role,'Tickets') &&
           <TouchableOpacity accessibilityRole="button" onPress={()=>setBooking(!booking)}
             style={[s.pill,{backgroundColor:t.background,minHeight:44}]}>
             <MaterialCommunityIcons name={booking?'arrow-left':'ticket-outline'} size={18} color={t.primary}/>
             <Text style={{color:t.primary,fontWeight:'700'}}>{booking?'Courses':'Réserver'}</Text>
           </TouchableOpacity>}
-        {!booking && can(role,'CourseForm') && <TouchableOpacity style={[s.pill,{backgroundColor:t.primaryDark,minHeight:44}]} onPress={()=>nav.navigate('CourseForm')}>
-          <MaterialCommunityIcons name="plus" size={20} color="white" /><Text style={{color:'white',fontWeight:'700'}}>Nouvelle</Text>
+        {!booking && can(role,'CourseForm') && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Nouvelle course" style={[s.pill,{backgroundColor:t.primaryDark,minHeight:44}]} onPress={()=>nav.navigate('CourseForm')}>
+          <MaterialCommunityIcons name="plus" size={20} color="white" />{!compact && <Text style={{color:'white',fontWeight:'700'}}>Nouvelle</Text>}
         </TouchableOpacity>}
       </View>
       <View style={[s.row,{paddingHorizontal:12,borderRadius:14,backgroundColor:t.background,borderWidth:1,borderColor:t.border}]}>
@@ -120,17 +132,16 @@ export default function CourseListScreen() {
     <FlatList key={String(booking)+status+'-'+search} data={results} keyExtractor={v=>String(v.Idcource)}
       contentContainerStyle={{padding:14,gap:10,paddingBottom:36}} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={q.isRefetching} tintColor={t.primary} onRefresh={()=>q.refetch()} />}
-      ListHeaderComponent={q.error && !q.isFetching ? <Text style={{color:t.error}} onPress={()=>q.refetch()}>{q.error.message} · Réessayer</Text> :
-        q.data ? <Text style={{color:t.textSecondary,fontWeight:'600'}}>{q.data.pages[0].total} résultat{q.data.pages[0].total===1?'':'s'}</Text> : null}
+      ListHeaderComponent={q.error && !q.isFetching ? <Text style={{color:t.error}} onPress={()=>q.isFetchNextPageError ? q.fetchNextPage() : q.refetch()}>{q.isFetchNextPageError ? 'Suite de la liste indisponible.' : results.length ? 'Actualisation impossible. Dernières courses conservées.' : q.error.message} · Réessayer</Text> :
+        q.data ? <Text style={{color:t.textSecondary,fontWeight:'600'}}>{q.data.pages[0].total} résultat{q.data.pages[0].total===1?'':'s'}{q.data.pages.length > 1 ? ' · Tirez pour actualiser' : ''}</Text> : null}
       renderItem={({item})=><Trip course={item} open={()=>booking ? nav.navigate('Tickets',{courseId:item.Idcource,reserve:!!item.places_libres}) : nav.navigate('CourseDetail',{courseId:item.Idcource})} />}
-      onEndReached={()=>{if(q.hasNextPage && !q.isFetching && !q.error) void q.fetchNextPage();}} onEndReachedThreshold={.35}
+      onEndReached={()=>{if(active && q.hasNextPage && !q.isFetching && !q.error) void q.fetchNextPage();}} onEndReachedThreshold={.35}
       ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={t.primary} /> : null}
       ListEmptyComponent={q.isLoading ? <ListSkeleton/> : q.error ? null :
-        <View style={{alignItems:'center',gap:12,padding:30}}>
-          <MaterialCommunityIcons name="map-search-outline" color={t.primary} size={40} />
-          <Text style={{color:t.text,fontSize:17,fontWeight:'700'}}>Aucune course trouvée</Text>
-          {!!(input || status) && <Text style={{color:t.primary,padding:12}} onPress={()=>{filter(undefined);change('');find('');}}>Réinitialiser les filtres</Text>}
-        </View>} />
+        <EmptyState icon={offline && !q.data ? 'cloud-off-outline' : 'map-search-outline'}
+          title={offline && !q.data ? 'Liste indisponible hors connexion' : 'Aucune course trouvée'}
+          actionLabel={input || status ? 'Réinitialiser les filtres' : undefined}
+          onAction={()=>{filter(undefined);change('');find('');}} />} />
   </View>;
 }
 const s = StyleSheet.create({

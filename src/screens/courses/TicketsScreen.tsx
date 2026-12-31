@@ -1,3 +1,6 @@
+import { useScreenActive } from '../../hooks/useScreenActive';
+import {courseKey,canSellTickets} from '../../navigation/access';
+import {useAuthStore} from '../../stores/authStore';
 import {minimum} from '../../api/salesRules';
 import ChoiceRow from '../../components/ChoiceRow';
 import SeatMap from '../../components/SeatMap';
@@ -19,7 +22,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CourseStackParamList } from '../../navigation/AppNavigator';
 import type { CourseDetail, Passager } from '../../types/models';
-import { coursesApi } from '../../api/courses';
+import { coursesApi, CourseUnavailable, retryCourse } from '../../api/courses';
 import { passagersApi } from '../../api/passagers';
 import { useThemeColors } from '../../stores/themeStore';
 import FormField from '../../components/forms/FormField';
@@ -64,9 +67,16 @@ function TicketQR({ row, courseId }: { row: Passager; courseId: number }) {
 
 export default function TicketsScreen({ route }: Props) {
   const id = route.params.courseId;
-  const query = useQuery({ queryKey: ['course', id], queryFn: () => coursesApi.getById(id), refetchInterval: 20000 });
+  const {user,role}=useAuthStore();
+  const { active, offline } = useScreenActive();
+  const query = useQuery({ retry:retryCourse, queryKey: courseKey(id,user,role), queryFn: ({ signal }) => coursesApi.getById(id, signal), enabled: active, gcTime: 30 * 60 * 1000, staleTime: 10000, refetchInterval: active ? 20000 : false });
   if (query.isLoading) return <ActivityIndicator />;
+  if (query.error instanceof CourseUnavailable) return <Action label="Course indisponible · Actualiser" onPress={()=>query.refetch()}/>;
+  if (!query.data && offline) return <Text style={{padding:20}}>Billetterie indisponible hors connexion.</Text>;
   if (!query.data) return <Action label="Réessayer le chargement" onPress={() => query.refetch()} />;
+  if (!canSellTickets(role,user?.Idsuccursale,query.data.Idsuccursale)) {
+    return <Text style={{padding:20}}>La billetterie est gérée par la succursale de départ.</Text>;
+  }
   return <Bookings key={id} reserve={!!route.params.reserve} course={query.data} refresh={() => query.refetch()} refreshing={query.isRefetching} />;
 }
 
@@ -154,7 +164,7 @@ function Bookings({ course, refresh, refreshing, reserve }: { reserve: boolean; 
       if (result) Alert.alert('Réservation enregistrée', 'Sièges · ' + result.sieges?.join(', ') +
         (result.echeance_le ? '\nÉmettez les billets avant le ' + new Date(result.echeance_le).toLocaleString('fr-FR') : '\nSans expiration automatique.'));
       setEditor(null); find("");
-      await Promise.all(['course', 'courses', 'passagers', 'chauffeur-courses'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(['course', 'courses', 'passagers', 'chauffeur-courses', 'finance', 'cashDay'].map(key => client.invalidateQueries({ queryKey: [key] })));
     },
     onError: e => { Alert.alert('Opération impossible', e.message); refresh(); },
   });

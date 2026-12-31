@@ -30,7 +30,7 @@ export interface UpdatePassagerRequest {
 export const passagersApi = {
   async collectAtCounter(id:number,centimes:number,total_attendu?:number) {
     await apiClient.post('/passagers/'+id+'/reglements',{
-      reference:'guichet-'+id,total_attendu,guichet:true,nature:'paiement',mode:'especes',centimes,
+      reference:'guichet-'+id,total_attendu,paye_avant:0,dernier_recu:0,guichet:true,nature:'paiement',mode:'especes',centimes,
     });
   },
   async board(id: number, billet: string, solde_confirme?: number) {

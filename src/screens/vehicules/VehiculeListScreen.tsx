@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 import { can } from '../../navigation/access';
 import { useAuthStore } from '../../stores/authStore';
@@ -106,7 +108,7 @@ const VehiculeListScreen = () => {
     queryFn: ({ pageParam }) => vehiculesApi.getAll(pageParam, filterStatus, q),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-  const vehicules = data?.pages.flatMap(page => page.data) ?? [];
+  const vehicules = uniqueRows(data?.pages, row => row.id);
   const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
 
   const filterButtons = [
@@ -117,14 +119,9 @@ const VehiculeListScreen = () => {
     {label:'Hors service', value: 'hors_service'}
   ];
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="truck-delivery" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucun véhicule trouvé
-      </Text>
-    </View>
-  );
+  const renderEmpty = () => <EmptyState icon="truck-delivery" title="Aucun véhicule trouvé"
+    subtitle={search ? 'Essayez un autre terme ou effacez la recherche.' : undefined}
+    actionLabel={search ? 'Effacer la recherche' : undefined} onAction={()=>setSearch('')} />;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background, flex: 1 }]}>

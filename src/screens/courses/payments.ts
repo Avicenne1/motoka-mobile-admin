@@ -5,7 +5,21 @@ export const methods: Record<ModePaiementEnum, string> = {
   orange_money: 'Orange Money', airtel_money: 'Airtel Money',
 };
 
+export function paymentState(paid:number,receipts?:Receipt[]){
+  if(!Array.isArray(receipts)) return null;
+  let net=0;
+  let last=0;
+  for(const r of receipts){
+    if(!Number.isSafeInteger(r.id)||!Number.isSafeInteger(r.centimes)||
+      (r.nature!=='paiement'&&r.nature!=='remboursement')) return null;
+    net+=r.nature==='paiement'?r.centimes:-r.centimes;
+    last=Math.max(last,r.id);
+  }
+  return net===paid?{paye_avant:paid,dernier_recu:last}:null;
+}
+
 export type Payment = {
+  paye_avant?:number; dernier_recu?:number;
   reference: string; nature: 'paiement' | 'remboursement'; mode: ModePaiementEnum;
   centimes: number; voyageur_id?: number; motif?: string;
 };

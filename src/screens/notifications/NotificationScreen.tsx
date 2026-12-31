@@ -1,3 +1,6 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
+import {canOpenNotification} from '../../navigation/access';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import ChoiceRow from '../../components/ChoiceRow';
 import { ListSkeleton, SearchBar } from '../../components/ListHeader';
@@ -57,7 +60,7 @@ export default function NotificationScreen({ navigation, route }: NativeStackScr
     queryFn: ({ pageParam }) => notificationsApi.getAll(pageParam, unread, kind || undefined, term || undefined),
     getNextPageParam: p => p.current_page < p.last_page ? p.current_page + 1 : undefined,
   });
-  const rows = list.data?.pages.flatMap(p => p.data) ?? [];
+  const rows = uniqueRows(list.data?.pages, row => row.IdNotification);
   const refresh = () => client.invalidateQueries({ queryKey: ['notifications'] });
   const read = useMutation({
     mutationFn: (row: Notification | number) => typeof row === 'number'
@@ -67,9 +70,13 @@ export default function NotificationScreen({ navigation, route }: NativeStackScr
   });
   function open(row: Notification) {
     if (!row.isRead) read.mutate(row);
+    if (!canOpenNotification(useAuthStore.getState().role,row.type)) {
+      Alert.alert(row.titre,row.message);
+      return;
+    }
     if (row.type === 'abonnement') navigation.navigate('Abonnements');
     if (row.type === 'support') navigation.navigate('SupportDetail', { id: row.resource_id });
-    if (row.type === 'controle' && useAuthStore.getState().role!=='chauffeur')
+    if (row.type === 'controle')
       navigation.push('Control',{pending:row.titre.includes('à valider'),devise:row.message.includes('USD')?'USD':'CDF'});
     if (row.type === 'echeance') navigation.push('Dues',{late:true,branch:row.resource_id,devise:row.message.includes('USD')?'USD':'CDF'});
     if (row.type === 'budget') navigation.push('Budgets',{id:row.resource_id});
@@ -137,7 +144,7 @@ export default function NotificationScreen({ navigation, route }: NativeStackScr
       {list.error && <Action label={list.error.message + ' · Réessayer'} onPress={refresh} />}
     </View>}
     ListEmptyComponent={list.isLoading ? <ListSkeleton/> : list.error ? null :
-      <Text style={{ color: theme.textSecondary }}>{filtered ? 'Aucune notification pour ces filtres.' : unread ? 'Tout est lu' : 'Aucune notification'}</Text>}
+      <EmptyState icon="bell-outline" title={filtered ? 'Aucune notification pour ces filtres.' : unread ? 'Tout est lu' : 'Aucune notification'} />}
     ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={theme.primary}/> : null}
     renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => open(item)}
       style={[styles.card, { backgroundColor: theme.surface, gap: 6 }, !item.isRead && { borderLeftWidth: 4, borderLeftColor: theme.primary }]}>

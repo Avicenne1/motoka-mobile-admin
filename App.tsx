@@ -1,3 +1,5 @@
+import { useNavigationContainerRef } from '@react-navigation/native';
+import type { RootStackParamList } from './src/navigation/AppNavigator';
 import {AgencyProvider} from './src/components/AgencyBrand';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { OfflineHub } from './src/offline/OfflineHub';
@@ -13,6 +15,7 @@ const queryClient = new QueryClient({
 });
 
 export default function App() {
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const { isDark,theme:mode,setTheme } = useThemeStore();
   const scheme=useColorScheme();
   useEffect(()=>{
@@ -31,7 +34,7 @@ export default function App() {
   return (
     <SafeAreaProvider><QueryClientProvider client={queryClient}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <OfflineHub/>
+      <OfflineHub navigationRef={navigationRef}/>
       {restoring || restoreError ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: 32, gap: 16, backgroundColor: theme.background }}>
           {restoring ? <ActivityIndicator size="large" color={theme.primary} /> : <>
@@ -40,7 +43,7 @@ export default function App() {
             <Button title="Oublier cette session" onPress={clearSession} />
           </>}
         </View>
-      ) : <AgencyProvider><AppNavigator /></AgencyProvider>}
+      ) : <AgencyProvider><AppNavigator navigationRef={navigationRef} /></AgencyProvider>}
     </QueryClientProvider></SafeAreaProvider>
   );
 }

@@ -1,3 +1,5 @@
+import { FieldError } from './FeedbackScroll';
+import { uniqueItems } from '../../api/listPolicy';
 // src/components/forms/SelectField.tsx
 import React, { useState } from 'react';
 import {
@@ -32,12 +34,13 @@ interface SelectFieldProps {
 const SelectField: React.FC<SelectFieldProps> = ({
   label,
   value,
-  options,
+  options: source,
   onSelect,
   compact,
   required = false,
   error,
 }) => {
+  const options = React.useMemo(() => uniqueItems(source, option => option.value), [source]);
   const theme = useThemeColors();
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -69,9 +72,7 @@ const SelectField: React.FC<SelectFieldProps> = ({
         <MaterialCommunityIcons name="chevron-down" size={20} color={theme.textMuted} />
       </TouchableOpacity>
       {error && (
-        <Text style={[styles.errorText, { color: theme.error }]}>
-          <MaterialCommunityIcons name="alert-circle" size={12} /> {error}
-        </Text>
+        <FieldError message={error} />
       )}
 
       <Modal

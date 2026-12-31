@@ -1,3 +1,6 @@
+import { uniqueItems } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
+import { ListSkeleton } from '../../components/ListHeader';
 import React, { useState } from 'react';
 import { FlatList, Platform, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -20,7 +23,7 @@ export default function Fleet() {
     queryKey: ['fleet', user], enabled: focused, gcTime: 0, refetchInterval: focused ? 15000 : false,
     queryFn: async ({ signal }) => (await apiClient.get<{data: Vehicle[]}>('/flotte', { signal })).data.data,
   });
-  const rows = query.error ? [] : query.data ?? [];
+  const rows = query.error ? [] : uniqueItems(query.data ?? [], row => row.id);
   const pins = rows.flatMap(v => v.latitude == null || v.longitude == null ? [] :
     [{ ...v, latitude: v.latitude, longitude: v.longitude }]);
   const visible = pins.filter(p => p.id === selected);
@@ -42,7 +45,7 @@ export default function Fleet() {
     {!!selected && <Action label="Voir toute la flotte" onPress={() => select(undefined)} />}
     {query.error && <Action label="Connexion interrompue · Réessayer" onPress={() => query.refetch()} />}
     <FlatList data={rows} keyExtractor={v => String(v.id)} onRefresh={() => query.refetch()} refreshing={query.isRefetching}
-      ListEmptyComponent={<Text style={{ color: theme.text }}>{query.isLoading ? 'Chargement…' : query.error ? '' : 'Aucune course en circulation'}</Text>}
+      ListEmptyComponent={query.isLoading ? <ListSkeleton/> : query.error ? null : <EmptyState icon="truck-outline" title="Aucune course en circulation" />}
       renderItem={({ item: v }) => <Pressable onPress={() => select(v.id)} style={{ padding: 14, marginBottom: 8,
         backgroundColor: theme.surface, borderRadius: 12, borderWidth: 1, borderColor: selected === v.id ? theme.primary : 'transparent' }}>
         <Text style={{ color: theme.text, fontWeight: '700' }}>{v.vehicule || 'Sans véhicule'} · {v.nom}</Text>

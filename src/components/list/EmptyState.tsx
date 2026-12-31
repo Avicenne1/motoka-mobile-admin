@@ -1,42 +1,28 @@
-// src/components/list/EmptyState.tsx
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useThemeColors } from '../../stores/themeStore';
+import { View, Text, Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useThemeColors } from '../../stores/themeStore';
 
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-
-interface EmptyStateProps {
-  icon: IconName;
+type Props = {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   title: string;
   subtitle?: string;
   actionLabel?: string;
   onAction?: () => void;
-}
-
-const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, subtitle, actionLabel, onAction }) => {
-  const theme = useThemeColors();
-
-  return (
-    <View style={styles.container}>
-      <MaterialCommunityIcons name={icon} size={64} color={theme.textMuted} />
-      <Text style={[styles.title, { color: theme.textSecondary }]}>{title}</Text>
-      {subtitle && <Text style={[styles.subtitle, { color: theme.textMuted }]}>{subtitle}</Text>}
-      {actionLabel && onAction && (
-        <TouchableOpacity style={[styles.actionButton, { backgroundColor: theme.primary }]} onPress={onAction}>
-          <Text style={styles.actionText}>{actionLabel}</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  title: { fontSize: 16, marginTop: 16, fontWeight: '500' },
-  subtitle: { fontSize: 14, marginTop: 8, textAlign: 'center' },
-  actionButton: { marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
-  actionText: { color: '#fff', fontWeight: '600' },
-});
-
-export default EmptyState;
+export default function EmptyState({icon,title,subtitle,actionLabel,onAction}: Props) {
+  const t = useThemeColors();
+  return <View style={{alignItems:'center',paddingHorizontal:16,paddingVertical:24,gap:8}}>
+    <View style={{width:56,height:56,borderRadius:20,alignItems:'center',justifyContent:'center',backgroundColor:t.surfaceVariant}}>
+      <MaterialCommunityIcons name={icon} size={28} color={t.primary}/>
+    </View>
+    <Text accessibilityRole="header" style={{textAlign:'center',fontSize:17,fontWeight:'700',color:t.text}}>{title}</Text>
+    {!!subtitle && <Text style={{textAlign:'center',maxWidth:360,fontSize:14,lineHeight:21,color:t.textSecondary}}>{subtitle}</Text>}
+    {actionLabel && onAction && <Pressable accessibilityRole="button" onPress={onAction}
+      style={({pressed})=>({marginTop:4,minHeight:46,justifyContent:'center',paddingHorizontal:18,paddingVertical:10,
+        borderRadius:14,backgroundColor:t.primaryDark,opacity:pressed?0.8:1})}>
+      <Text style={{textAlign:'center',color:'white',fontWeight:'700'}}>{actionLabel}</Text>
+    </Pressable>}
+  </View>;
+}

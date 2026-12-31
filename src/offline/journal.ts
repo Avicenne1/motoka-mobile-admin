@@ -110,6 +110,19 @@ export function saveTrip(trip: CourseDetail, viewer = state().owner) {
 
 export const removeTrip = (id: number) => update(d => ({ copies: d.copies.filter(c => c.id !== id) }));
 export const discard = (key: string) => update(d => ({ operations: d.operations.filter(op => op.key !== key) }));
+// Only the existing journal can replay writes. Keep sales and creations interactive.
+export function installOfflineGuard() {
+  const id = apiClient.interceptors.request.use(config => {
+    if (!state().offline || !state().owner || config.method?.toLowerCase() === 'get') return config;
+    const path = config.url?.split('?')[0] ?? '';
+    if (/^\/(courses|colis|passagers)(\/|$)/.test(path) && !/^\/courses\/\d+\/signaler$/.test(path)) {
+      throw new Error('Hors connexion. Aucun envoi effectué. Gardez le formulaire ouvert et réessayez après reconnexion.');
+    }
+    return config;
+  });
+  return () => apiClient.interceptors.request.eject(id);
+}
+
 export function unavailable(e: unknown) {
   return axios.isAxiosError(e) && !axios.isCancel(e) && (!e.response || [502,503,504].includes(e.response.status));
 }

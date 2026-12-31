@@ -266,9 +266,9 @@ const styles = StyleSheet.create({
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, marginBottom: 2 },
   infoValue: { fontSize: 14, fontWeight: '500' },
-  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  actionButton: { flex: 1, alignItems: 'center', padding: 16, borderRadius: 12 },
-  actionLabel: { fontSize: 12, fontWeight: '600', marginTop: 8 },
+  actionsRow: { flexDirection: 'row', flexWrap:'wrap', justifyContent: 'space-between', gap: 10 },
+  actionButton: { flexGrow:1, flexBasis:120, alignItems: 'center', padding: 12, borderRadius: 12 },
+  actionLabel: { textAlign:'center', fontSize: 14, fontWeight: '600', marginTop: 8 },
   emptyText: { fontSize: 16, marginTop: 16 },
 });
 

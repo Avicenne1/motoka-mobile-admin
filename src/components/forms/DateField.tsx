@@ -1,3 +1,4 @@
+import { FieldError } from './FeedbackScroll';
 import React, { useState } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
@@ -172,7 +173,7 @@ export default function DateField(props: Props) {
         <Icon name="close-circle-outline" size={20} color={theme.textSecondary} />
       </Pressable>}
     </View>
-    {!!error && <Text style={{ color:theme.error }}>{error}</Text>}
+    {!!error && <FieldError message={error} />}
     {visible && <Picker {...props} close={() => show(false)} />}
   </View>;
 }

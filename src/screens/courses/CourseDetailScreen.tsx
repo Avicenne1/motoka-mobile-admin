@@ -1,3 +1,5 @@
+import { FeedbackScroll } from '../../components/forms/FeedbackScroll';
+import { useScreenActive } from '../../hooks/useScreenActive';
 import {ArchivedReport,TripReportCard,cash} from './TripReportCard';
 import { DownloadTrip } from '../../offline/OfflineHub';
 import { DetailActions } from '../../components/DetailActions';
@@ -7,7 +9,7 @@ import ChoiceRow from '../../components/ChoiceRow';
 import { manifest } from './tickets';
 import Tracking from './Tracking';
 import { RouteGuide } from './RouteGuide';
-import { CourseParcels } from './Parcels';
+import { CourseParcels, ParcelForm } from './Parcels';
 import FormField from '../../components/forms/FormField';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { CourseStackParamList } from '../../navigation/AppNavigator';
@@ -15,7 +17,7 @@ import type { ModePaiementEnum } from '../../types/models';
 import { Action } from '../users/shared';
 import SelectField from '../../components/forms/SelectField';
 import { useAuthStore } from '../../stores/authStore';
-import { can } from '../../navigation/access';
+import { can, canSellTickets, courseKey } from '../../navigation/access';
 import React, { useState } from 'react';
 import {
   View,
@@ -30,7 +32,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useThemeColors } from '../../stores/themeStore';
-import { coursesApi } from '../../api/courses';
+import { coursesApi, CourseUnavailable, retryCourse } from '../../api/courses';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { vehiculesApi } from '../../api/vehicules';
 import { CourseDetail, StatutCourseEnum, Chauffeur, Vehicule, ChauffeurUser } from '../../types/models';
@@ -55,14 +57,15 @@ const StatusBadge = ({ status }: { status: StatutCourseEnum }) => {
 };
 
 const CourseDetailScreen = () => {
-  const branch = useAuthStore(s => s.user?.Idsuccursale);
+  const currentUser = useAuthStore(s => s.user);
+  const branch = currentUser?.Idsuccursale;
   const role = useAuthStore(state => state.role);
   const theme = useThemeColors();
   const route = useRoute();
   const navigation = useNavigation<NativeStackNavigationProp<CourseStackParamList>>();
   const [method, setMethod] = useState<ModePaiementEnum>('especes');
   const queryClient = useQueryClient();
-  const { courseId } = route.params as { courseId: number };
+  const { courseId, draftAt } = route.params as { courseId: number; draftAt?: number };
 
   const [activeTab, setActiveTab] = useState<'details' | 'suivi' | 'colis' | 'paiement'>('details');
   const [review,setReview]=useState<CourseDetail['bilan_actuel']>();
@@ -72,9 +75,10 @@ const CourseDetailScreen = () => {
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [assignType, setAssignType] = useState<'chauffeur' | 'vehicule' | null>(null);
 
+  const { active, offline } = useScreenActive();
   const { data: course, isLoading, error: courseError, refetch } = useQuery({
-    queryKey: ['course', courseId], refetchInterval: 20000,
-    queryFn: () => coursesApi.getById(courseId),
+    retry:retryCourse, queryKey: courseKey(courseId,currentUser,role), enabled: active, gcTime: 30 * 60 * 1000, staleTime: 10000, refetchInterval: active ? 20000 : false,
+    queryFn: ({ signal }) => coursesApi.getById(courseId, signal),
   });
 
   const { data: chauffeursDisponibles, error: driverError, isLoading: loadingDrivers } = useQuery({
@@ -107,7 +111,7 @@ const CourseDetailScreen = () => {
       setChecking(true);
       try {
         const latest=await coursesApi.getById(courseId);
-        queryClient.setQueryData(['course',courseId],latest);
+        queryClient.setQueryData(courseKey(courseId,currentUser,role),latest);
         if(latest.statut_enum!=='en_cours'||!latest.bilan_actuel) {
           Alert.alert('Clôture indisponible','Actualisez la course et vérifiez son statut.');
           return;
@@ -195,11 +199,11 @@ const CourseDetailScreen = () => {
     );
   }
 
-  if (!course) {
+  if (!course || courseError instanceof CourseUnavailable) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center', alignItems: 'center' }]}>
         <MaterialCommunityIcons name="map-marker-path" size={64} color={theme.textMuted} />
-        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{courseError?.message ?? 'Course non trouvée'}</Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>{courseError?.message ?? (offline ? 'Cette course n’est pas disponible hors connexion.' : 'Course non trouvée')}</Text>
         <Action label="Réessayer" onPress={() => refetch()} />
       </View>
     );
@@ -209,6 +213,13 @@ const CourseDetailScreen = () => {
   const origin = !driver && (role !== 'adminSuccursale' || branch === course.Idsuccursale);
   const destination = !driver && (role !== 'adminSuccursale' || branch === (course.Idsuccursale_arrivee ?? course.Idsuccursale));
   const waiting = course.statut_enum === 'en_attente';
+  if (draftAt) {
+    return <FeedbackScroll style={{backgroundColor:theme.background}} contentContainerStyle={{padding:16,gap:12}} keyboardShouldPersistTaps="handled">
+      {origin && waiting && can(role,'Parcels') ?
+        <ParcelForm course={course} draftAt={draftAt} close={()=>navigation.goBack()} /> :
+        <Text style={{color:theme.text}}>Cette course ne permet plus l’ajout de colis. Le brouillon reste sur cet appareil.</Text>}
+    </FeedbackScroll>;
+  }
   const live = waiting || course.statut_enum === 'en_cours';
   const manage = role !== 'dispatcher' && live && (waiting ? origin : destination);
   const reported = waiting ? course.depart_signale_le : course.arrivee_signale_le;
@@ -217,7 +228,7 @@ const CourseDetailScreen = () => {
   const amount = (n:unknown,unit:string) => n == null || n === '' ? '—' : Number(n).toLocaleString('fr-FR') + ' ' + unit;
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={[styles.scrollView, { paddingBottom: 72 }]}>
+      <FeedbackScroll contentContainerStyle={[styles.scrollView, { paddingBottom: 72 }]}>
         {/* Header Card */}
         <View style={[styles.headerCard, { backgroundColor: theme.surface }]}>
           <View style={styles.headerTop}>
@@ -277,7 +288,7 @@ const CourseDetailScreen = () => {
         <DownloadTrip trip={course}/>
         {driver && live && <View style={{ marginBottom: 12 }}><DriverSignal key={courseId} trip={course}/></View>}
         <DetailActions items={[
-          origin && course.type_course !== 'colis' && { label: 'Passagers et billets', icon: 'ticket-outline', run: () => navigation.navigate('Tickets', { courseId }) },
+          canSellTickets(role,branch,course.Idsuccursale) && course.type_course !== 'colis' && { label: 'Passagers et billets', icon: 'ticket-outline', run: () => navigation.navigate('Tickets', { courseId }) },
           origin && waiting && !reported && can(role, 'CourseForm') && { label: 'Modifier', icon: 'pencil-outline', run: () => navigation.navigate('CourseForm', { course }) },
         ]}/>
         {manage && <View style={{ marginBottom: 14 }}>
@@ -406,7 +417,7 @@ const CourseDetailScreen = () => {
             )}
           </View>
         )}
-      </ScrollView>
+      </FeedbackScroll>
 
       {/* Status Modal */}
       <Modal

@@ -326,7 +326,7 @@ const AgenceDetailScreen = () => {
             />
 
             <TouchableOpacity
-              style={[styles.submitButton, { backgroundColor: theme.primary }]}
+              style={[styles.submitButton, { backgroundColor: theme.primaryDark }]}
               onPress={handleCreateAdmin}
               disabled={adminMutation.isPending || !newAdmin.name || !newAdmin.email || !newAdmin.password || !newAdmin.password_confirmation || !newAdmin.telephone}
             >
@@ -347,7 +347,7 @@ const AgenceDetailScreen = () => {
 const InfoRow = ({ icon, label, value }: { icon: IconName; label: string; value: string }) => {
   const theme = useThemeColors();
   return (
-    <View style={styles.infoRow}>
+    <View style={[styles.infoRow,{borderBottomColor:theme.border}]}>
       <MaterialCommunityIcons name={icon} size={18} color={theme.textMuted} />
       <View style={styles.infoContent}>
         <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>{label}</Text>
@@ -389,13 +389,13 @@ const styles = StyleSheet.create({
   section: { padding: 16, borderRadius: 18, marginBottom: 16, elevation: 1 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
-  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, marginBottom: 2 },
   infoValue: { fontSize: 14, fontWeight: '500' },
-  actionsGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  actionButton: { flex: 1, alignItems: 'center', padding: 16, borderRadius: 12 },
-  actionLabel: { fontSize: 12, fontWeight: '600', marginTop: 8 },
+  actionsGrid: { flexDirection: 'row', flexWrap:'wrap', justifyContent: 'space-between', gap: 10 },
+  actionButton: { flexGrow:1, flexBasis:120, alignItems: 'center', padding: 12, borderRadius: 12 },
+  actionLabel: { textAlign:"center", fontSize: 14, fontWeight: '600', marginTop: 8 },
   emptyText: { fontSize: 16, marginTop: 16 },
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },

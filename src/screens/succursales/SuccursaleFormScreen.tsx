@@ -1,3 +1,5 @@
+import { useSubmitMutation } from '../../hooks/useSubmitMutation';
+import { FeedbackScroll, FieldError } from '../../components/forms/FeedbackScroll';
 // src/screens/succursales/SuccursaleFormScreen.tsx
 import React, { useState } from 'react';
 import {
@@ -11,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { succursalesApi } from '../../api/succursales';
 import { Succursale } from '../../types/models';
@@ -87,7 +89,7 @@ const SuccursaleFormScreen = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const save = useMutation({
+  const save = useSubmitMutation({
     mutationFn: () => {
       const fields = {
         nom: formData.nom.trim(), ville: formData.ville.trim(),
@@ -109,6 +111,7 @@ const SuccursaleFormScreen = () => {
   });
 
   const handleSubmit = () => {
+    if (isPending) return;
     if (!save.isPending && validate()) save.mutate();
   };
   const isPending = save.isPending;
@@ -119,7 +122,7 @@ const SuccursaleFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <FeedbackScroll errors={errors} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -202,7 +205,7 @@ const SuccursaleFormScreen = () => {
             </Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
+      </FeedbackScroll>
     </KeyboardAvoidingView>
   );
 };

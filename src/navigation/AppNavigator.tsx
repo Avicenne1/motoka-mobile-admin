@@ -110,7 +110,7 @@ export type MoreStackParamList = {
   Support: undefined;
   NewTicket: { niveau: 'interne' | 'motoka'; source?: number };
   SupportDetail: { id: number };
-  Parcels: { status: 'recupere' | 'recu' | ''; code?: string } | undefined;
+  Parcels: { draftAt?: number; status: 'recupere' | 'recu' | ''; code?: string } | undefined;
   Fleet: undefined;
   Itineraries: undefined;
   ItineraryForm: { id: number } | undefined;
@@ -141,8 +141,8 @@ export type VehiculeStackParamList = {
 export type CourseStackParamList = {
   CourseList: undefined;
   Tickets: { courseId: number; reserve?: boolean };
-  CourseDetail: { courseId: number };
-  CourseForm:{course?:Course} | undefined;
+  CourseDetail: { courseId: number; draftAt?: number };
+  CourseForm:{course?:Course; draftAt?: number} | undefined;
 };
 
 export type SuccursaleStackParamList = {  SuccursaleList: undefined;  SuccursaleDetail: { succursaleId: number };  SuccursaleForm: { succursale?: Succursale } | undefined;};
@@ -205,7 +205,7 @@ const MoreNavigator = () => {
       <MoreStackNav.Screen name="Profile" component={ProfileNavigator} options={{ headerShown: false }} />
       {can(role,'Branding') && <MoreStackNav.Screen name="DocumentSettings" component={DocumentSettingsScreen} options={{title:'Documents commerciaux'}}/>}
       {can(role,'Loyalty') && <MoreStackNav.Screen name="Loyalty" component={LoyaltyScreen} options={{title:'Fidélité voyageurs'}}/>}
-      {can(role,'Branding') && <MoreStackNav.Screen name="SalesRules" component={SalesRulesScreen} options={{title:'Règles commerciales'}}/>}
+      {can(role,'SalesRules') && <MoreStackNav.Screen name="SalesRules" component={SalesRulesScreen} options={{title:'Règles commerciales'}}/>}
       {can(role,'Branding') && <MoreStackNav.Screen name="Branding" component={BrandingScreen} options={{title:'Identité de l’agence'}}/>}
       {can(role, 'CashDay') && <MoreStackNav.Screen name="Control" component={ControlScreen} options={{ title: 'Contrôle financier' }} />}
       {can(role, 'CashDay') && <MoreStackNav.Screen name="Dues" component={DueScreen} options={{ title: 'Créances et dettes' }} />}
@@ -290,7 +290,7 @@ const CourseNavigator = () => {
       }}
     >
       <CourseStack.Screen name="CourseList" component={CourseListScreen} options={{ header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />
-      {role !== 'chauffeur' && <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />}
+      {can(role,'Tickets') && <CourseStack.Screen name="Tickets" component={TicketsScreen} options={{ title: 'Passagers et billets', headerShown: true }} />}
       <CourseStack.Screen name="CourseDetail" component={CourseDetailScreen} options={{ headerShown: true, title: "Détail de la course" }} />
       {can(role, 'CourseForm') && <CourseStack.Screen name="CourseForm" component={CourseFormScreen} options={{ title: 'Nouvelle course', header: () => <SafeAreaView edges={['top']} style={{ backgroundColor: theme.surface }} /> }} />}
     </CourseStack.Navigator>
@@ -414,8 +414,8 @@ const MainNavigator = () => {
   );
 };
 
-const AppNavigator = () => {
-  const navigationRef = usePushNavigation();
+const AppNavigator = ({ navigationRef }: { navigationRef: ReturnType<typeof usePushNavigation> }) => {
+  usePushNavigation(navigationRef);
   const { isAuthenticated } = useAuthStore();
   React.useEffect(() => {
     if (isAuthenticated) void shouldWelcome(true);

@@ -1,3 +1,5 @@
+import { useSubmitMutation } from '../../hooks/useSubmitMutation';
+import { FeedbackScroll, FieldError } from '../../components/forms/FeedbackScroll';
 import { useSectionGuide } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
 //src/screens/vehicules/VehiculeFormScreen.tsx
@@ -13,7 +15,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { vehiculesApi } from '../../api/vehicules';
 import { chauffeursApi } from '../../api/chauffeurs';
@@ -202,7 +204,7 @@ const VehiculeFormScreen = () => {
     }
 
     if (user?.role_enum === 'superAdmin' && !formData.Idagence) {
-      newErrors.Idagence = "L'ID agence est obligatoire";
+      newErrors.Idagence = 'Choisissez une agence';
     }
 
     setErrors(newErrors);
@@ -239,7 +241,7 @@ const VehiculeFormScreen = () => {
     return base;
   };
 
-  const createMutation = useMutation({
+  const createMutation = useSubmitMutation({
     mutationFn: (data: CreateVehiculeRequest) => vehiculesApi.create(data),
     onSuccess: () => {
       for (const key of ['vehicules', 'agences', 'abonnements']) void queryClient.invalidateQueries({ queryKey: [key] });
@@ -251,7 +253,7 @@ const VehiculeFormScreen = () => {
     },
   });
 
-  const updateMutation = useMutation({
+  const updateMutation = useSubmitMutation({
     mutationFn: (data: Parameters<typeof vehiculesApi.update>[1]) =>
       vehiculesApi.update(editingVehicule!.id, data),
     onSuccess: () => {
@@ -267,6 +269,7 @@ const VehiculeFormScreen = () => {
   });
 
   const handleSubmit = () => {
+    if (isPending) return;
     if (!validate()) return;
 
     const payload = buildPayload();
@@ -286,7 +289,7 @@ const VehiculeFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <FeedbackScroll errors={errors} {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -447,7 +450,7 @@ const VehiculeFormScreen = () => {
           <ScopeFields agency={formData.Idagence} branch={formData.Idsuccursale} lockAgency={isEditing}
             onAgency={Idagence => setFormData(old => ({ ...old, Idagence, Idchauffeur: '', Idsuccursale: '' }))}
             onBranch={Idsuccursale => setFormData(old => ({ ...old, Idsuccursale }))} />
-          {errors.Idagence && <Text style={{ color: theme.error }}>Choisissez une agence</Text>}
+          {errors.Idagence && <FieldError message={errors.Idagence} />}
           <SelectField
             label="Propriétaire"
             value={formData.proprietaire_type}
@@ -474,7 +477,7 @@ const VehiculeFormScreen = () => {
             </Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
+      </FeedbackScroll>
     </KeyboardAvoidingView>
   );
 };

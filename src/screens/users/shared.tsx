@@ -52,9 +52,9 @@ export function ScopeFields({ agency, branch, onAgency, onBranch, filter = false
 
 export function Action({ label, onPress, danger, disabled }: { label: string; onPress: () => void; danger?: boolean; disabled?: boolean }) {
   const theme = useThemeColors();
-  return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={[styles.button, { backgroundColor: danger ? theme.error : theme.primary, opacity: disabled ? 0.55 : 1 }]}>
-    <Text style={{ color: '#fff', fontWeight: '600' }}>{label}</Text>
+  return <TouchableOpacity accessibilityRole="button" accessibilityState={{disabled:!!disabled}} disabled={disabled} onPress={onPress}
+    style={[styles.button, { backgroundColor: disabled ? theme.surfaceVariant : danger ? '#B91C1C' : theme.primaryDark }]}>
+    <Text style={{ color: disabled ? theme.textSecondary : '#fff', fontWeight: '700', textAlign:'center' }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -62,5 +62,5 @@ export const styles = StyleSheet.create({
   page: { padding: 16, gap: 12, paddingBottom: 48 },
   card: { padding: 16, borderRadius: 14, gap: 6 },
   heading: { fontSize: 18, fontWeight: '700' },
-  button: { padding: 14, alignItems: 'center', borderRadius: 12 },
+  button: { minHeight: 48, justifyContent: 'center', padding: 14, alignItems: 'center', borderRadius: 14 },
 });

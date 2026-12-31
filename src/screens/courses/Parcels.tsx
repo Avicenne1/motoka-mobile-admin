@@ -1,3 +1,10 @@
+import { useSubmitMutation } from '../../hooks/useSubmitMutation';
+import { FeedbackScroll, FieldError, useReportErrors } from '../../components/forms/FeedbackScroll';
+import { parcelErrors } from '../../utils/parcelValidation';
+import EmptyState from '../../components/list/EmptyState';
+import { useDraft, useDraftScope } from '../../offline/useDraft';
+import { useScreenActive } from '../../hooks/useScreenActive';
+import { listInterval, uniqueItems, uniqueRows } from '../../api/listPolicy';
 import {ParcelPayments,PaymentMode,payers,amountText} from './ParcelPayments';
 import {cents,methods} from './payments';
 import type {ParcelPayer,ModePaiementEnum} from '../../types/models';
@@ -11,7 +18,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MoreStackParamList } from '../../navigation/AppNavigator';
 import React, { useEffect, useState } from 'react';
 import { Alert, FlatList, ScrollView, Text, View } from 'react-native';
-import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { colisApi } from '../../api/colis';
 import { coursesApi } from '../../api/courses';
 import { can } from '../../navigation/access';
@@ -29,7 +36,7 @@ function showCode(code: string, otp: string) {
 
 function useParcelChange<T>(operation: (input: T) => Promise<void>) {
   const client = useQueryClient();
-  return useMutation({
+  return useSubmitMutation({
     mutationFn: operation,
     onSuccess: async () => {
       await Promise.all(['colis', 'cashDay', 'course', 'courses', 'course-clients', 'chauffeur-courses'].map(key =>
@@ -39,10 +46,15 @@ function useParcelChange<T>(operation: (input: T) => Promise<void>) {
   });
 }
 
-function ParcelForm({ course, close }: { course?: CourseDetail; close: (saved?: boolean) => void }) {
+export function ParcelForm(props: React.ComponentProps<typeof ParcelEditor>) {
+  const scope = useDraftScope();
+  return <ParcelEditor key={scope + '.' + (props.course?.Idcource ?? 'new')} {...props} />;
+}
+
+function ParcelEditor({ course, close, draftAt }: { draftAt?: number; course?: CourseDetail; close: (saved?: boolean) => void }) {
   const { user, role } = useAuthStore();
   const theme = useThemeColors();
-  const [reference] = useState(() => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+  const [reference, setReference] = useState(() => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
   const [agency, setAgency] = useState(String(course?.Idagence ?? (role === 'superAdmin' ? '' : user?.Idagence ?? '')));
   const [branch, setBranch] = useState(String(course?.Idsuccursale ?? user?.Idsuccursale ?? ''));
   const [destination,setDestination]=useState(String(course?.Idsuccursale_arrivee??''));
@@ -72,8 +84,34 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: (saved?: 
   const [deposit,setDeposit]=useState('');
   const total=byWeight?Math.round(cents(weight)*cents(amount)/100):cents(amount);
   const initial=total===0||payer==='destinataire'?0:payer==='expediteur'?total:cents(deposit);
+  const report = useReportErrors();
+  const [attempted, setAttempted] = useState(false);
+  const problems = parcelErrors({agency,branch,destination,sender,phone,recipient,weight,amount,byWeight,total,payer,initial});
+  const errors = attempted ? problems : {};
   const eligible = course?.passagers?.filter(p => !p.annule_le) ?? [];
+  const draft = useDraft(course ? 'parcel.trip.' + course.Idcource : 'parcel', {
+    reference, agency, branch, destination, passenger, sender, phone, recipient, contact, description, weight, amount, mode, currency, payer, paymentMode, deposit
+  }, data => {
+    setReference(data.reference);
+    setAgency(data.agency);
+    setBranch(data.branch);
+    setDestination(data.destination);
+    setPassenger(data.passenger);
+    setSender(data.sender);
+    setPhone(data.phone);
+    setRecipient(data.recipient);
+    setContact(data.contact);
+    setDescription(data.description);
+    setWeight(data.weight);
+    setAmount(data.amount);
+    setMode(data.mode);
+    setCurrency(data.currency);
+    setPayer(data.payer);
+    setPaymentMode(data.paymentMode);
+    setDeposit(data.deposit);
+  }, draftAt);
   const save = useParcelChange(async () => {
+    draft.flush();
     const result = await colisApi.create({
       payeur:total?payer:'destinataire',encaissement:initial?{centimes:initial,mode:paymentMode}:undefined,
       reference, Idagence: Number(agency), Idsuccursale_destination:Number(destination), Idsuccursale: Number(branch) || undefined,
@@ -83,22 +121,27 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: (saved?: 
       Poids: kg, devise: currency === 'USD' ? 'USD' : 'CDF',
       ...(byWeight ? { methode_calcul_prix: 'poids', tarif_kg: price } : { methode_calcul_prix: 'manuel', prix: price }),
     });
+    if (!result?.data?.Idcolis || !result.data.CodeColis) throw new Error('Création non confirmée. Vérifiez la liste des colis avant de réessayer.');
+    await draft.finish();
     close(true);
     showCode(result.data.CodeColis, result.otp);
   });
+  if (draft.prompt) return <>{draft.prompt}<Action label="Retour" onPress={()=>close()}/></>;
   return <>
     <View style={[styles.card, { backgroundColor: theme.surface, padding: 20, borderRadius: 16 }]}>
     <Text style={[styles.heading, { color: theme.text }]}>Nouveau colis</Text>
+    {draft.notice}
     {!course && role==='superAdmin' && <ScopeFields agency={agency} branch={branch} hideBranch
       onAgency={value=>{setAgency(value);selectBranch('');}} onBranch={selectBranch}/>}
+    {!!errors.agency && <FieldError message={errors.agency}/>}
     {course?<Text style={{color:destination?theme.text:theme.error}}>
       {branch && destination?(course.origine?.nom??'Départ')+' → '+(course.destination?.nom??'Succursale #'+destination):'Complétez les succursales de la course avant d’ajouter un colis.'}
     </Text>:!!agency && <>
       {user?.Idsuccursale && role!=='superAdmin'?
         <Text style={{color:theme.textSecondary}}>Départ · {options.find(o=>o.value===branch)?.label??'Votre succursale'}</Text>:
-        <SelectField label="Succursale de départ" required value={branch} options={options} onSelect={selectBranch}/>}
+        <SelectField label="Succursale de départ" required error={errors.branch} value={branch} options={options} onSelect={selectBranch}/>}
       <SelectField label="Destination du colis" required value={destination} onSelect={setDestination}
-        options={destinations} error={!branches.isLoading && !branches.error && options.length<2?'Deux succursales distinctes sont nécessaires dans cette agence.':undefined}/>
+        options={destinations} error={!branches.isLoading && !branches.error && options.length<2?'Deux succursales distinctes sont nécessaires dans cette agence.':errors.destination}/>
       {branches.isLoading && <Text style={{color:theme.textSecondary}}>Chargement des succursales…</Text>}
       {branches.error && <Text style={{color:theme.error}} onPress={()=>void branches.refetch()}>{branches.error.message} · Réessayer</Text>}
     </>}
@@ -108,21 +151,21 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: (saved?: 
         const person = eligible.find(p => String(p.Idpassager) === value);
         setPassenger(value); setSender(person?.nomPassager ?? ''); setPhone(person?.telephone ?? '');
       }} />}
-    <FormField label="Expéditeur" required value={sender} maxLength={50} onChangeText={setSender} />
-    <FormField label="Téléphone expéditeur" required keyboardType="phone-pad" value={phone} maxLength={50} onChangeText={setPhone} />
-    <FormField label="Destinataire" required value={recipient} maxLength={50} onChangeText={setRecipient} />
+    <FormField label="Expéditeur" required error={errors.sender} value={sender} maxLength={50} onChangeText={setSender} />
+    <FormField label="Téléphone expéditeur" required keyboardType="phone-pad" error={errors.phone} value={phone} maxLength={50} onChangeText={setPhone} />
+    <FormField label="Destinataire" required error={errors.recipient} value={recipient} maxLength={50} onChangeText={setRecipient} />
     <FormField label="Téléphone destinataire" keyboardType="phone-pad" value={contact} maxLength={50} onChangeText={setContact} />
     </View>
     <View style={[styles.card, { backgroundColor: theme.surface, padding: 20, borderRadius: 16 }]}>
     <Text style={[styles.heading, { color: theme.text }]}>Poids et tarif</Text>
     <FormField label="Description" value={description} maxLength={50} onChangeText={setDescription} />
     <FormField label="Poids (kg)" required keyboardType="decimal-pad" value={weight} onChangeText={setWeight}
-      error={weight && (!valid.test(weight) || kg < 0.1) ? 'Minimum 0,1 kg, deux décimales maximum.' : undefined} />
+      error={attempted || weight ? problems.weight : undefined} />
     <SelectField label="Tarification" value={mode} onSelect={value => { setMode(value); setAmount(''); }}
       options={[{ value: 'manuel', label: 'Forfait' }, { value: 'poids', label: 'Au kilo' }]} />
     <SelectField label="Devise" value={currency} onSelect={setCurrency} options={['CDF', 'USD'].map(value => ({ value, label: value }))} />
     <FormField label={byWeight ? 'Tarif par kg' : 'Prix du colis'} required keyboardType="decimal-pad" value={amount} onChangeText={setAmount}
-      error={amount && !valid.test(amount) ? 'Montant positif ou nul, deux décimales maximum.' : undefined} />
+      error={attempted || amount ? problems.amount : undefined} />
     {valid.test(amount) && valid.test(weight) && <Text style={{ color: theme.text }}>Total · {(byWeight ?
       Math.round(Math.round(kg * 100) * Math.round(price * 100) / 100) / 100 : price).toFixed(2)} {currency}</Text>}
     <Text style={{ color: theme.textSecondary }}>Ce tarif ne modifie pas le prix de la course. Vérifiez le prix réel avant la clôture.</Text>
@@ -132,17 +175,22 @@ function ParcelForm({ course, close }: { course?: CourseDetail; close: (saved?: 
       <SelectField label="Qui paie le transport ?" required value={payer} onSelect={v=>{setPayer(v as ParcelPayer);setDeposit('');}}
         options={Object.entries(payers).map(([value,label])=>({value,label}))}/>
       {payer==='partage' && <FormField label={'Acompte reçu au départ en '+currency} keyboardType="decimal-pad"
-        required value={deposit} onChangeText={setDeposit} error={!initial||initial>=total?'L’acompte doit être positif et inférieur au tarif.':undefined}/>}
+        required value={deposit} onChangeText={setDeposit} error={problems.initial}/>}
       {payer!=='destinataire' && <PaymentMode value={paymentMode} change={setPaymentMode}/>}
       <Text style={{color:theme.text}}>Au départ · {amountText(initial,currency)}</Text>
       <Text style={{color:theme.text}}>À l’arrivée · {amountText(Math.max(0,total-initial),currency)}</Text>
     </View>}
-    <Action label={initial?'Enregistrer et encaisser '+amountText(initial,currency):'Enregistrer le colis'} onPress={() => initial?
-      Alert.alert('Paiement reçu ?',amountText(initial,currency)+' · '+methods[paymentMode]+'. Confirmez uniquement si le paiement a été reçu.',[
+    <Action label={initial?'Enregistrer et encaisser '+amountText(initial,currency):'Enregistrer le colis'} onPress={() => {
+      if (Object.keys(problems).length) {
+        setAttempted(true);
+        report({...problems});
+        return;
+      }
+      initial ? Alert.alert('Paiement reçu ?',amountText(initial,currency)+' · '+methods[paymentMode]+'. Confirmez uniquement si le paiement a été reçu.',[
         {text:'Annuler',style:'cancel'},{text:'Confirmer',onPress:()=>save.mutate(undefined)},
-      ]):save.mutate(undefined)}
-      disabled={save.isPending || (total>0 && payer==='partage' && (!initial||initial>=total)) || !agency || !branch || !destination || destination===branch || !sender.trim() || !phone.trim() || !recipient.trim() || !valid.test(weight) || kg < 0.1 || !valid.test(amount)} />
-    <Action label="Annuler" disabled={save.isPending} onPress={()=>close()} />
+      ]) : save.mutate(undefined);
+    }} disabled={save.isPending} />
+    <Action label="Fermer" disabled={save.isPending} onPress={()=>close()} />
   </>;
 }
 
@@ -191,7 +239,7 @@ function ChooseTrip({item}:{item:Colis}) {
     await coursesApi.attachColis(id,[item.Idcolis]);
     toggle(false);
   });
-  const rows=list.data?.pages.flatMap(p=>p.data)??[];
+  const rows=uniqueRows(list.data?.pages, row => row.Idcource);
   return <>
     <Action label={open?'Fermer la sélection':'Choisir une course'} disabled={attach.isPending} onPress={()=>toggle(!open)}/>
     {open && <View style={{gap:10}}>
@@ -276,7 +324,10 @@ function ParcelCard({ item, course, attach }: { item: Colis; course?: CourseDeta
   </View>;
 }
 
-function useParcels(course?: number, status?: string, initial = '') {
+function useParcels(course?: number, status?: string, initial = '', paused = false) {
+  const { user, role } = useAuthStore();
+  const { active: visible, offline } = useScreenActive();
+  const active = visible && !paused;
   const [search, setSearch] = useState(initial);
   const [q, setQuery] = useState(initial);
   useEffect(() => {
@@ -284,19 +335,25 @@ function useParcels(course?: number, status?: string, initial = '') {
     return () => clearTimeout(timer);
   }, [search]);
   const list = useInfiniteQuery({
-    queryKey: ['colis', course, status, q], refetchInterval: 20000, initialPageParam: 1,
-    queryFn: ({ pageParam }) => colisApi.getAll(pageParam, undefined, q, status, course),
+    queryKey: ['colis', course, status, q, user?.id, role, user?.Idagence, user?.Idsuccursale],
+    enabled: active, gcTime: 30 * 60 * 1000,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => colisApi.getAll(pageParam, undefined, q, status, course, signal),
+    staleTime: query => (query.state.data?.pages.length ?? 0) > 1 ? 60000 : 10000,
+    refetchInterval: query => listInterval(active, query.state.data?.pages.length ?? 0, 20000),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
   const theme = useThemeColors();
   const input = <SearchBar value={search} change={setSearch} hint="Code, expéditeur ou destinataire" limit={50}/>;
-  const rows = list.data?.pages.flatMap(page => page.data) ?? [];
+  const rows = uniqueRows(list.data?.pages, row => row.Idcolis);
   const notice = list.error ? <Text accessibilityRole="button" style={{ color: rows.length?theme.warning:theme.error }}
     onPress={() => list.isFetchNextPageError ? list.fetchNextPage() : list.refetch()}>
     {list.isFetchNextPageError?'Suite de la liste indisponible.':rows.length?'Actualisation impossible. Derniers colis conservés.':list.error.message} · Réessayer
   </Text>
-    : list.isLoading ? <ListSkeleton/> : !rows.length ? <Text style={{ color: theme.text }}>{course ? 'Aucun colis disponible pour ce trajet.' : search || status ? 'Aucun colis pour ces critères. Essayez un autre statut ou effacez la recherche.' : 'Aucun colis enregistré.'}</Text> : null;
-  return { list, input, rows, notice, resetSearch:()=>{setSearch('');setQuery('');} };
+    : list.isLoading ? <ListSkeleton/> : !rows.length ? <EmptyState icon="package-variant-closed"
+      title={offline && !list.data ? 'Liste indisponible hors connexion' : course ? 'Aucun colis disponible pour ce trajet' : search || status ? 'Aucun colis pour ces critères' : 'Aucun colis enregistré'}
+      actionLabel={search ? 'Effacer la recherche' : undefined} onAction={()=>{setSearch('');setQuery('');}} /> : null;
+  return { active, list, input, rows, notice, resetSearch:()=>{setSearch('');setQuery('');} };
 }
 
 function Available({ id }: { id: number }) {
@@ -310,7 +367,7 @@ function Available({ id }: { id: number }) {
 export function CourseParcels({ course }: { course: CourseDetail }) {
   const [mode, setMode] = useState<'new' | 'attach' | null>(null);
   const theme = useThemeColors();
-  const rows = course.colis ?? [];
+  const rows = uniqueItems(course.colis ?? [], item => item.Idcolis);
   const freight = rows.reduce((sum, row) => sum + Math.round(Number(row.prix) * 100), 0) / 100;
   const apply = useParcelChange(async () => {
     await coursesApi.update(course.Idcource, { PrixReel: freight, appliquer_fret: true });
@@ -340,10 +397,11 @@ export function CourseParcels({ course }: { course: CourseDetail }) {
 export function ParcelList({ route }: NativeStackScreenProps<MoreStackParamList, 'Parcels'>) {
   const local = useAuthStore(s => s.role === 'adminSuccursale');
   const [status, setStatus] = useState<string>(route.params?.status ?? (local ? 'recu' : ''));
-  const [create, setCreate] = useState(false);
+  const [create, setCreate] = useState(!!route.params?.draftAt);
+  useEffect(() => { if (route.params?.draftAt) setCreate(true); }, [route.params?.draftAt]);
   const theme = useThemeColors();
-  const { list, input, rows, notice, resetSearch } = useParcels(undefined, status, route.params?.code);
-  if (create) return <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"><ParcelForm close={saved=>{if(saved){setStatus('enregistre');resetSearch();}setCreate(false);}} /></ScrollView>;
+  const { active, list, input, rows, notice, resetSearch } = useParcels(undefined, status, route.params?.code, create);
+  if (create) return <FeedbackScroll style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled"><ParcelForm draftAt={route.params?.draftAt} close={saved=>{if(saved){setStatus('enregistre');resetSearch();}setCreate(false);}} /></FeedbackScroll>;
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
     <View style={{ padding: 16, gap: 8 }}>
       <Action label="Nouveau colis" onPress={() => setCreate(true)} />
@@ -352,11 +410,11 @@ export function ParcelList({ route }: NativeStackScreenProps<MoreStackParamList,
           ['', 'Tous'], ['recu', 'Reçus'], ['enregistre', 'À envoyer'], ['en_transit', 'En transit'],
           ['livre', 'Code validé'], ['recupere', 'Retirés'],
         ].map(([value,label])=>({value,label}))}/>
-      {notice}
+      {(list.data?.pages.length ?? 0) > 1 && <Text style={{color:theme.textSecondary}}>Tirez pour actualiser</Text>}
     </View>
-    <FlatList data={rows} keyExtractor={item => String(item.Idcolis)} contentContainerStyle={styles.page}
+    <FlatList data={rows} ListHeaderComponent={notice} keyboardShouldPersistTaps="handled" keyExtractor={item => String(item.Idcolis)} contentContainerStyle={styles.page}
       onRefresh={() => list.refetch()} refreshing={list.isRefetching}
-      onEndReached={() => { if (list.hasNextPage && !list.isFetching && !list.isFetchNextPageError) void list.fetchNextPage(); }}
+      onEndReached={() => { if (active && list.hasNextPage && !list.isFetching && !list.isFetchNextPageError) void list.fetchNextPage(); }}
       renderItem={({ item }) => <ParcelCard item={item} />} />
   </View>;
 }

@@ -1,6 +1,6 @@
 import ChoiceRow from './ChoiceRow';
 import React, { useEffect, useRef } from 'react';
-import { Animated, AccessibilityInfo, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { Animated, useWindowDimensions, AccessibilityInfo, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useThemeColors } from '../stores/themeStore';
 
@@ -12,7 +12,7 @@ export function SearchBar({value, change, hint, limit=100}: {value:string; chang
       value={value} placeholder={hint} placeholderTextColor={t.textMuted} maxLength={limit}
       onChangeText={change} returnKeyType="search"/>
     {!!value && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Effacer la recherche"
-      hitSlop={10} onPress={()=>change('')}><Icon name="close-circle" size={21} color={t.textSecondary}/></TouchableOpacity>}
+      style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}} onPress={()=>change('')}><Icon name="close-circle" size={21} color={t.textSecondary}/></TouchableOpacity>}
   </View>;
 }
 
@@ -25,17 +25,19 @@ type Props<T> = {
 
 export default function ListHeader<T>({back,title,action,add,total,query,change,hint,options,selected,select,children}:Props<T>) {
   const t = useThemeColors();
+  const {width,fontScale} = useWindowDimensions();
+  const compact = width / fontScale < 360;
   return <>
     <View style={{backgroundColor:t.surface,padding:14,gap:12}}>
       <View style={styles.row}>
-        {back && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour au menu Plus" hitSlop={8} onPress={back}>
+        {back && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour au menu Plus" style={{minWidth:44,minHeight:44,justifyContent:'center'}} onPress={back}>
           <Icon name="arrow-left" color={t.text} size={24}/>
         </TouchableOpacity>}
         <Text accessibilityRole="header" style={{fontSize:24,fontWeight:'800',color:t.text,flex:1}}>{title}</Text>
         {add && <TouchableOpacity accessibilityRole="button" accessibilityLabel={action+' · '+title}
           onPress={add} style={[styles.row,styles.button,{backgroundColor:t.primaryDark}]}>
           <Icon name="plus" size={18} color="white"/>
-          <Text style={styles.white}>{action}</Text>
+          {!compact && <Text style={styles.white}>{action}</Text>}
         </TouchableOpacity>}
       </View>
       <SearchBar value={query} change={change} hint={hint}/>
@@ -51,8 +53,8 @@ export default function ListHeader<T>({back,title,action,add,total,query,change,
 const styles=StyleSheet.create({
   row:{flexDirection:'row',alignItems:'center',gap:8},
   search:{borderWidth:1,borderRadius:14,paddingHorizontal:12},
-  button:{borderRadius:16,paddingHorizontal:12,minHeight:44,justifyContent:'center'},
-  white:{color:'white',fontWeight:'600'},
+  button:{borderRadius:14,minWidth:44,paddingVertical:8,paddingHorizontal:12,minHeight:44,justifyContent:'center'},
+  white:{textAlign:'center',flexShrink:1,color:'white',fontWeight:'600'},
 });
 
 export function ListSkeleton() {

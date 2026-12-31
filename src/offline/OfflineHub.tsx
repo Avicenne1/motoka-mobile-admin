@@ -1,3 +1,7 @@
+import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import { can } from '../navigation/access';
+import { draftKey, listDrafts, type DraftEntry } from './drafts';
 import React, { useEffect, useState } from 'react';
 import { Alert, AppState, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,7 +14,7 @@ import FormField from '../components/forms/FormField';
 import ChoiceRow from '../components/ChoiceRow';
 import type { CourseDetail } from '../types/models';
 import { apiClient } from '../api/client';
-import { discard, expense, removeTrip, saveTrip, signal, synchronize, unavailable, useJournal, type Copy } from './journal';
+import { installOfflineGuard, discard, expense, removeTrip, saveTrip, signal, synchronize, unavailable, useJournal, type Copy } from './journal';
 
 const open = () => useJournal.setState({ visible: true });
 const close = () => useJournal.setState({ visible: false });
@@ -24,7 +28,7 @@ export function BookLink() {
   return <Pressable accessibilityRole="button" onPress={open} style={{ marginHorizontal: 16, marginVertical: 8, padding: 15,
     backgroundColor: t.surface, borderRadius: 16, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
     <MaterialCommunityIcons name="cloud-sync-outline" color={t.primary} size={24}/>
-    <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>Hors connexion</Text>
+    <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>Centre de synchronisation</Text>
     {!!count && <Text style={{ color: t.warning }}>{count} à traiter</Text>}
     <MaterialCommunityIcons name="chevron-right" size={20} color={t.textMuted}/>
   </Pressable>;
@@ -42,7 +46,7 @@ export function DownloadTrip({ trip }: { trip: CourseDetail }) {
       const viewer = useJournal.getState().owner;
       const response = await apiClient.get<{ data: CourseDetail }>('/courses/' + trip.Idcource);
       await saveTrip(response.data.data, viewer);
-      Alert.alert('Course téléchargée', 'Retrouvez-la pendant 24 h dans Plus → Hors connexion.', [
+      Alert.alert('Course téléchargée', 'Retrouvez-la pendant 24 h dans Plus → Centre de synchronisation.', [
         { text: 'Fermer' }, { text: 'Voir', onPress: open },
       ]);
     } catch (e) { failure(e); } finally { setBusy(false); }
@@ -141,25 +145,74 @@ function TripCard({ trip }: { trip: Copy }) {
   </View>;
 }
 
-export function OfflineHub() {
+type HubProps = { navigationRef: NavigationContainerRefWithCurrent<RootStackParamList> };
+
+function DraftList({ navigationRef }: HubProps) {
+  const t = useThemeColors();
+  const {user, role} = useAuthStore();
+  const [result, setResult] = useState<Awaited<ReturnType<typeof listDrafts>>>();
+  const [attempt, retry] = useState(0);
+  const prefix = user && role ? draftKey(apiClient.defaults.baseURL ?? '',user.id,role,user.Idagence ?? 0,user.Idsuccursale ?? 0,'') : '';
+  useEffect(() => {
+    if (!prefix) return;
+    let current = true;
+    setResult(undefined);
+    void listDrafts(prefix).then(data => { if (current) setResult(data); })
+      .catch(() => { if (current) setResult({entries:[],incomplete:true}); });
+    return () => { current = false; };
+  }, [prefix,attempt]);
+  if (!prefix || !can(role,'Parcels')) return null;
+  const entries = result?.entries.filter(item => item.form !== 'course' || can(role,'CourseForm'));
+  function resume({form,trip,at}: DraftEntry) {
+    if (!navigationRef.isReady()) return;
+    if (form === 'course') {
+      navigationRef.navigate('Main',{screen:'Courses',params:{screen:'CourseForm',initial:false,params:{draftAt:at}}});
+    } else if (trip) {
+      navigationRef.navigate('Main',{screen:'Courses',params:{screen:'CourseDetail',initial:false,params:{courseId:trip,draftAt:at}}});
+    } else {
+      navigationRef.navigate('Main',{screen:'More',params:{screen:'Parcels',initial:false,params:{status:'',draftAt:at}}});
+    }
+    close();
+  }
+  return <>
+    <Text style={[styles.heading,{color:t.text}]}>Brouillons locaux{entries ? ' (' + entries.length + ')' : '…'}</Text>
+    {result?.incomplete && <Pressable accessibilityRole="button" onPress={()=>retry(n=>n+1)}>
+      <Text style={{color:t.error}}>Lecture incomplète · Réessayer</Text>
+    </Pressable>}
+    {entries?.length === 0 && !result?.incomplete && <Text style={{color:t.textSecondary}}>Aucune saisie à reprendre.</Text>}
+    {!!entries?.length && <Text style={{color:t.textSecondary}}>Seule votre confirmation envoie ces saisies au serveur.</Text>}
+    {entries?.map(item => <Pressable key={item.form} accessibilityRole="button" onPress={()=>resume(item)}
+      style={[styles.card,{backgroundColor:t.surface,flexDirection:'row',alignItems:'center',gap:12}]}>
+      <MaterialCommunityIcons name={item.form==='course'?'map-marker-path':'package-variant-closed'} color={t.primary} size={24}/>
+      <View style={{flex:1,gap:4}}>
+        <Text style={{color:t.text,fontWeight:'600'}}>{item.form==='course'?'Nouvelle course':item.trip?'Colis · Course n° '+item.trip:'Nouveau colis'}</Text>
+        <Text style={{color:t.textSecondary}}>{stamp(item.at)}</Text>
+      </View>
+      <Text style={{color:t.primary,fontWeight:'600'}}>Reprendre</Text>
+    </Pressable>)}
+  </>;
+}
+
+export function OfflineHub({ navigationRef }: HubProps) {
   const t = useThemeColors();
   const client = useQueryClient();
   const { owner, offline, operations, last, issue, busy, visible, copies } = useJournal();
   const { isAuthenticated, restoreError, restoreSession, restoring } = useAuthStore();
   const [tick, clock] = useState(Date.now);
   useEffect(() => {
+    const removeGuard = installOfflineGuard();
     const interceptor = apiClient.interceptors.response.use(undefined, e => {
       if (unavailable(e) && useJournal.getState().owner) useJournal.setState({ offline: true });
       return Promise.reject(e);
     });
     const unsubscribe = useJournal.subscribe((s, prev) => {
       if ((s.last && s.last !== prev.last) || (prev.offline && !s.offline && !!s.owner)) {
-        for (const key of ['courses','course','chauffeur-courses','finance','depenses','cashDay']) {
+        for (const key of ['courses','course','colis','reglements','chauffeur-courses','finance','depenses','cashDay']) {
           void client.invalidateQueries({ queryKey: [key] });
         }
       }
     });
-    return () => { apiClient.interceptors.response.eject(interceptor); unsubscribe(); };
+    return () => { removeGuard(); apiClient.interceptors.response.eject(interceptor); unsubscribe(); };
   }, [client]);
   useEffect(() => {
     if (!owner) return;
@@ -185,7 +238,7 @@ export function OfflineHub() {
     {!!banner && <SafeAreaView edges={['top']} style={{ backgroundColor: t.surface }}>
       <Pressable onPress={open} style={{ padding: 12 }}>
         <Text style={{ color: t.warning, textAlign: 'center', fontWeight: '700' }}>
-          {offline ? 'Hors connexion' : issue ? 'Synchronisation à vérifier' : 'Synchronisation'} · {operations.length} à traiter ›
+          {offline ? 'Hors connexion · Données non actualisées' : issue ? 'Synchronisation à vérifier' : 'Synchronisation'}{operations.length ? ` · ${operations.length} à traiter` : ''} ›
         </Text>
       </Pressable>
     </SafeAreaView>}
@@ -193,14 +246,16 @@ export function OfflineHub() {
       <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: t.background }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={[styles.heading, { color: t.text }]}>Hors connexion</Text>
+            <Text style={[styles.heading, { color: t.text }]}>Centre de synchronisation</Text>
             <Pressable onPress={close} style={{ padding: 12 }}><Text style={{ color: t.primary }}>Fermer</Text></Pressable>
           </View>
           <Text style={{ color: t.textSecondary }}>{offline ? 'Serveur inaccessible' : 'Connexion disponible'} · {last ? 'Dernier envoi le ' + stamp(last) : 'Aucun envoi synchronisé'}</Text>
           {!!issue && <Text style={{ color: t.error }}>{issue}</Text>}
           <Action disabled={busy || restoring} label={busy ? 'Synchronisation…' : 'Synchroniser maintenant'}
             onPress={() => { if (isAuthenticated) void synchronize(); else { close(); void restoreSession(); } }}/>
+          {visible && isAuthenticated && <DraftList key={[owner?.id,owner?.role_enum,owner?.Idagence,owner?.Idsuccursale].join(".")} navigationRef={navigationRef}/>}
           {!!operations.length && <Text style={[styles.heading,{color:t.text}]}>Opérations à traiter ({operations.length})</Text>}
+          {!!operations.some(o=>o.error) && <Text style={{color:t.error}}>{operations.filter(o=>o.error).length} en erreur · Vérifiez les détails avant de réessayer.</Text>}
           {operations.map(o => <View key={o.key} style={[styles.card,{backgroundColor:t.surface}]}>
             <Text style={{ color:t.text }}>{o.kind === 'expense' ? o.body.Libelle + ' · ' + o.body.Montant + ' ' + o.body.devise :
               (o.step === 'depart' ? 'Départ' : 'Arrivée') + ' · Course n° ' + o.trip}</Text>

@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 // src/screens/chauffeurs/ChauffeurListScreen.tsx
 import React, { useState } from 'react';
@@ -122,17 +124,12 @@ const ChauffeurListScreen = () => {
     queryFn: ({ pageParam }) => chauffeursApi.getAll(pageParam, filterStatus, q),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-  const chauffeurs = data?.pages.flatMap(page => page.data) ?? [];
+  const chauffeurs = uniqueRows(data?.pages, row => row.id);
   const loadMore = () => { if (hasNextPage && !isFetching) void fetchNextPage(); };
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="account-group" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucun chauffeur trouvé
-      </Text>
-    </View>
-  );
+  const renderEmpty = () => <EmptyState icon="account-group" title="Aucun chauffeur trouvé"
+    subtitle={search ? 'Essayez un autre terme ou effacez la recherche.' : undefined}
+    actionLabel={search ? 'Effacer la recherche' : undefined} onAction={()=>setSearch('')} />;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -166,7 +163,7 @@ const ChauffeurListScreen = () => {
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={error ? null : renderEmpty}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         />
       )}

@@ -17,7 +17,7 @@ export function pageOf<T>(body: PaginatedResponse<T>): PaginatedResponse<T> {
     throw new InvalidPageError('Format de liste API invalide.');
   }
   const source = raw as PaginatedResponse<T>;
-  const meta = 'meta' in raw ? raw.meta as Partial<PaginatedResponse<T>> : source;
+  const meta = 'meta' in raw && raw.meta ? raw.meta as Partial<PaginatedResponse<T>> : source;
   return {
     data: raw.data, current_page: meta.current_page ?? 1, last_page: meta.last_page ?? 1,
     per_page: meta.per_page ?? raw.data.length, total: meta.total ?? raw.data.length,

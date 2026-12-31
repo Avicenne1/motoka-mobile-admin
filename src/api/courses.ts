@@ -1,4 +1,5 @@
-import { pageOf, resource } from './response';
+import { validationFields } from '../utils/apiError';
+import { InvalidPageError, pageOf, resource } from './response';
 // src/api/courses.ts
 import { apiClient, handleApiError } from './client';
 import { Course, PaginatedResponse, Client, ModePaiementEnum } from '../types/models';
@@ -6,6 +7,7 @@ import { AxiosError } from 'axios';
 import { CourseDetail, StatutCourseEnum } from '../types/models';
 
 export interface CreateCourseRequest {
+  reference_creation?: string;
   publiee?: boolean;
   marge_guichet?: number;
   nomCourse: string;
@@ -47,10 +49,25 @@ export interface CreateCourseRequest {
   statut_enum?: StatutCourseEnum;
 }
 
+export class CourseUnavailable extends Error {}
+
+export function retryCourse(attempt:number,error:Error){
+  return !(error instanceof CourseUnavailable) && attempt<2;
+}
+
+export class CourseValidationError extends Error {
+  constructor(readonly fields: Record<string,string>) {
+    super(Object.values(fields).join('\n'));
+  }
+}
+
 function courseError(error: unknown) {
   const failure = error as AxiosError<{ errors?: Record<string, string[]> }>;
-  const fields = failure.response?.status === 422 ? failure.response.data?.errors : undefined;
-  return new Error(fields ? Object.entries(fields).map(([key, errors]) => key + ' · ' + errors.join(' ')).join('\n') : handleApiError(failure));
+  if (failure.config?.method==='get' && [401,403,404].includes(failure.response?.status??0)) {
+    return new CourseUnavailable('Cette course est indisponible ou hors de votre périmètre.');
+  }
+  const fields = validationFields(error);
+  return Object.keys(fields).length ? new CourseValidationError(fields) : new Error(handleApiError(failure));
 }
 
 export const coursesApi = {
@@ -71,16 +88,17 @@ export const coursesApi = {
     const response = await apiClient.get<{ data: Client[] }>('/courses/clients', { params: { Idagence } });
     return response.data.data;
   },
-  getAll: async (page = 1, status?: string, compact = false, search = '', reservation = false): Promise<PaginatedResponse<Course>> => {
+  getAll: async (page = 1, status?: string, compact = false, search = '', reservation = false, signal?: AbortSignal): Promise<PaginatedResponse<Course>> => {
     try {
       let url = `/courses?page=${page}`;
       if (search) url += '&q=' + encodeURIComponent(search);
       if (reservation) url += '&reservation=1';
       if (compact) url += '&compact=1';
       if (status) url += `&statut=${status}`;
-      const response = await apiClient.get<PaginatedResponse<Course>>(url);
+      const response = await apiClient.get<PaginatedResponse<Course>>(url, { signal });
       return pageOf(response.data);
     } catch (error) {
+      if (error instanceof InvalidPageError) throw error;
       throw courseError(error);
     }
   },
@@ -111,9 +129,9 @@ export const coursesApi = {
     }
   },
 
-  getById: async (id: number): Promise<CourseDetail> => {
+  getById: async (id: number, signal?: AbortSignal): Promise<CourseDetail> => {
     try {
-      const response = await apiClient.get<CourseDetail>(`/courses/${id}`);
+      const response = await apiClient.get<CourseDetail>(`/courses/${id}`, { signal });
       return resource(response.data);
     } catch (error) {
       throw courseError(error);

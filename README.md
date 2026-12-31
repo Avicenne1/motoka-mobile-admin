@@ -86,7 +86,7 @@ Dans Plus → Itinéraires, choisir Modifier pour ajouter, déplacer ou retirer 
 Dans la fiche d’une course en cours, le chauffeur affecté peut activer ou arrêter le partage. Les administrateurs autorisés voient la dernière position, la trace et les relevés des dernières 24 h. Le mobile actualise la fiche GPS toutes les 15 secondes. Le partage cesse lorsque la fiche perd le focus, quand l’application passe en arrière-plan (y compris pour le guidage externe) ou à l’arrivée. Il faut le réactiver au retour.
 
 
-Installer les dépendances avec `npm ci`. La carte native utilise `react-native-maps`. Pour un build Android autonome, configurer la clé Google Maps du projet avant compilation. Aucune permission de localisation en arrière-plan n’est demandée.
+Installer les dépendances avec `npm ci`. La carte native utilise `react-native-maps`. Pour un build Android autonome, configurer la clé Google Maps du projet avant compilation. Le suivi en arrière-plan requiert une compilation native et une activation explicite par le chauffeur.
 
 ## Étape 22 · Flotte en circulation
 
@@ -158,7 +158,7 @@ En développement avec `MAIL_MAILER=log`, le code est écrit dans le journal Lar
 
 ## Travail hors connexion
 
-Dans la fiche course, choisir **Télécharger pour le trajet**. Les copies sont disponibles dans **Plus → Hors connexion** durant 24 heures, dans la limite de 15 courses. Le stockage sécurisé distingue compte, rôle, agence et succursale. Seules les listes renvoyées par le serveur sont disponibles. Aucun code de validation, billet ou numéro de téléphone n’est conservé dans les copies.
+Dans la fiche course, choisir **Télécharger pour le trajet**. Les copies sont disponibles dans **Plus → Centre de synchronisation** durant 24 heures, dans la limite de 15 courses. Le stockage sécurisé distingue compte, rôle, agence et succursale. Seules les listes renvoyées par le serveur sont disponibles. Aucun code de validation, billet ou numéro de téléphone n’est conservé dans les copies.
 
 Le chauffeur peut signaler une étape et enregistrer une dépense en espèces depuis la copie. Actualiser la copie après confirmation du départ pour accéder au signalement d’arrivée. La file accepte 50 opérations. La synchronisation vérifie le compte auprès de l’API au retour au premier plan et toutes les 30 secondes pendant l’utilisation. Une opération refusée reste visible pour vérification. Les envois en attente survivent à la déconnexion et reprennent avec le même compte et la même affectation. Ne pas désinstaller l’application avant leur transmission.
 
@@ -168,9 +168,9 @@ Après un redémarrage sans serveur, ouvrir le bandeau hors connexion. L’accè
 
 Depuis **Plus → Notifications → Réglages**, chaque utilisateur peut activer son appareil et choisir les catégories à recevoir sur tous ses appareils. Les alertes internes restent accessibles dans Expo Go. Une ouverture depuis une notification système recharge le détail avec la session courante.
 
-Pour tester les envois, installer `npx expo install expo-dev-client`, renseigner `EXPO_PUBLIC_EAS_PROJECT_ID`, puis configurer les identifiants de la plateforme dans EAS. Après cette installation, utiliser `npm run android` pour continuer à ouvrir Expo Go. L’identifiant Android par défaut est `com.motoka.admin` et peut être remplacé via `MOTOKA_ANDROID_PACKAGE`.
+Le client de développement est installé. L’application est liée à [@avinovic/motoka-admin-mobile](https://expo.dev/accounts/avinovic/projects/motoka-admin-mobile). Exécuter `npm run push:check` pour vérifier les paramètres locaux et suivre le [guide Firebase Android](P3-FIREBASE.md). Utiliser `npm run android` pour conserver Expo Go.
 
-- Android nécessite `MOTOKA_ANDROID_PACKAGE`, le fichier local `google-services.json` ou son chemin via `GOOGLE_SERVICES_JSON`, et les identifiants FCM v1 côté EAS.
+- Android utilise le package `com.motoka.admin`, le fichier local `google-services.json` ou son chemin via `GOOGLE_SERVICES_JSON`, et les identifiants FCM v1 côté EAS.
 - iOS nécessite `MOTOKA_IOS_BUNDLE_ID` et les identifiants APNs.
 
 Construire et installer le [client de développement Expo](https://docs.expo.dev/push-notifications/push-notifications-setup/) avec le profil `development`, puis lancer `npm run start:dev`. Activer les notifications sur deux sessions de test, mettre les applications en arrière-plan et créer une nouvelle alerte. Vérifier son ouverture, puis désactiver la catégorie et vérifier que les alertes suivantes restent dans la boîte interne.
@@ -379,3 +379,61 @@ Dans **Espace voyageur → Alertes → Fidélité**, ouvrir les préférences po
 - Seule l’émission du billet confirme l’utilisation des points. Après annulation ou expiration du dossier, seuls les points encore valides au moment de la libération sont signalés comme restitués.
 - Sur une version native compatible, le voyageur peut autoriser un rappel local la veille de l’expiration à 9 h, heure de Lubumbashi. Le rappel est regroupé par date, sans montant ni nom sur l’écran verrouillé. Les dix prochaines dates sont programmées après synchronisation. La déconnexion les supprime.
 - Expo Go et le web conservent le flux dans l’application. Les rappels locaux dépendent de la dernière synchronisation et des autorisations de l’appareil. Les autres événements ne déclenchent pas de push distant.
+
+## O2 — Contrôle des règlements et rapprochement de caisse
+
+Le mobile communique au serveur le montant net déjà payé et le numéro du dernier reçu lors des paiements et remboursements de billets et colis. Un changement depuis l’ouverture du dossier entraîne un refus et une actualisation. Après une réponse incertaine, vérifier le reçu associé à la référence avant de saisir une autre opération.
+
+Le serveur vérifie la concordance entre les reçus et les montants enregistrés. Pour un billet, il vérifie également les affectations par siège. Pour un colis, la reprise d’un ancien paiement est incluse dans le solde sans créer un nouvel encaissement. En cas d’écart persistant, rapprocher les justificatifs et les reçus. Aucune correction automatique des écritures historiques.
+
+La caisse suit les mouvements selon leur date et leur mode de paiement. Le bilan de clôture de la course conserve les montants connus lors de la confirmation. Un paiement ultérieur actualise le bilan courant. La part agence ventilée à la clôture ne constitue pas un deuxième mouvement de caisse. Les commissions déjà comprises dans le salaire ne sont pas à ressaisir comme dépense.
+
+Aucune migration supplémentaire pour O2.
+
+### O5 — Brouillons locaux de création
+
+Le formulaire Nouvelle course et les formulaires Nouveau colis enregistrent les changements dans Expo SecureStore après 300 ms de pause. La fermeture de l’écran et le passage en arrière-plan déclenchent aussi la sauvegarde en attente. Attendre « Brouillon enregistré sur cet appareil » avant de forcer l’arrêt de l’application.
+
+Pour reprendre une saisie, ouvrir le même formulaire avec le même compte, rôle, agence, succursale et serveur. Un colis commencé dans une course se retrouve dans cette course. Un seul brouillon est conservé par contexte. La reprise conserve la référence de création. Vérifier le trajet, les disponibilités et tout acompte avant de confirmer. Le brouillon ne réserve aucune place et ne déclenche aucun paiement.
+
+Une création confirmée supprime les données du brouillon. Pour abandonner une saisie, fermer puis rouvrir le formulaire et choisir « Effacer et recommencer ». Les brouillons restent locaux à l’appareil après déconnexion. La modification d’une course existante est exclue.
+
+### O6 — Centre de synchronisation
+
+Dans **Plus → Centre de synchronisation**, consulter la connexion, le dernier envoi, les opérations à traiter, les erreurs et les courses téléchargées. « Synchroniser maintenant » traite le journal. Les brouillons demandent toujours une confirmation dans leur formulaire.
+
+Après authentification, les brouillons du compte sont classés du plus récent au plus ancien. « Reprendre » ouvre la course, le colis indépendant ou le colis de la course correspondante. La reprise d’un colis lié exige une course accessible, en attente et une autorisation de départ. Si la course est indisponible, le brouillon reste local.
+
+Les anciens brouillons de colis associés à une course apparaissent après une première ouverture depuis cette course. Les deux formulaires indépendants sont détectés directement. L’index sécurisé ne contient que les identifiants des courses concernées.
+
+### O6B — Harmonisation graphique et ergonomie
+
+L’audit du code a identifié des états vides indépendants, des textes comprimés dans les actions et une bordure fixe sur la fiche agence. Les composants communs sont désormais `EmptyState`, `ListSkeleton`, `ListHeader`, `ChoiceRow`, `DetailActions` et `Action`. Conserver le défilement horizontal des filtres. Les titres de liste gardent la priorité sur le libellé d’ajout quand la largeur disponible diminue.
+
+Contrôles visuels à effectuer sur appareil en clair et en sombre, avec une largeur de 320 puis 412 points et le texte agrandi.
+
+| Parcours | Résultat attendu |
+| --- | --- |
+| Agences, succursales, chauffeurs, véhicules | Une recherche sans résultat propose de l’effacer. Une erreur réseau affiche la relance seule. |
+| Courses et colis | Les filtres défilent horizontalement. La liste reste accessible au chargement. |
+| Fiches de détail | Les libellés restent lisibles. Les actions restent côte à côte si elles tiennent. |
+| Voyageur | Les départs publics et l’annuaire distinguent chargement, erreur et absence de résultat. |
+| Notifications et support | L’état vide conserve un titre lisible et une icône adaptée. |
+
+### O7 — Validation et identité des lignes
+
+Les formulaires de course, colis, chauffeur, utilisateur, agence, succursale et véhicule utilisent des erreurs placées près des champs. Au dépôt du formulaire, le défilement cible la première erreur affichée dans l’ordre visuel. Une correction peut être soumise de nouveau après la fin de la requête. Les créations et modifications de courses conservent les messages par champ transmis dans les réponses HTTP 422.
+
+Pour les listes paginées, utiliser `uniqueRows` avec la même identité que `keyExtractor`. Les clés numériques et textuelles équivalentes correspondent à une seule ligne. La position initiale est conservée et la dernière version des données est affichée. Pour les écritures financières, conserver le préfixe de type afin de distinguer une recette et une dépense portant le même numéro.
+
+Contrôles Android à réaliser sur les formulaires concernés, notamment la soumission vide depuis le bas de page, correction du champ indiqué puis nouvel essai, double appui, perte de connexion et reprise. Vérifier aussi une pagination dont deux pages contiennent le même identifiant.
+
+### O8 — Parcours métier
+
+Depuis ce dépôt mobile, lancer `node --test tests/*.test.cjs`, puis `node --test tests/course.integration.cjs`. Les parcours d’intégration utilisent les clients API TypeScript et lancent Laravel sur un port local temporaire. Ils nécessitent le dépôt voisin `../motoka-backend/backend-motoka`, PHP avec SQLite et les dépendances Composer de développement. Chaque scénario crée sa propre base temporaire, puis la supprime. Dans le dépôt Laravel, lancer `php artisan test`.
+
+Le [compte rendu O8](tests/O8.md) détaille les résultats, les données créées et la différence entre les contrôles d’API et les contrôles sur émulateur.
+
+### O9 — Préparation à la production
+
+Consulter le [rapport O9](AUDIT-O9.md) pour les dépendances, la configuration SMTP, les notifications Firebase et Expo, la carte Android, les sauvegardes et les vérifications de recette.

@@ -1,3 +1,5 @@
+import { useSubmitMutation } from '../../hooks/useSubmitMutation';
+import { FeedbackScroll, FieldError } from '../../components/forms/FeedbackScroll';
 import { useSectionGuide } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
 // src/screens/agences/AgenceFormScreen.tsx
@@ -13,7 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
 import { agencesApi } from '../../api/agences';
 import { Agence, PlanEnum} from '../../types/models';
@@ -96,7 +98,7 @@ const AgenceFormScreen = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const save = useMutation({
+  const save = useSubmitMutation({
     mutationFn: (data: Parameters<typeof agencesApi.create>[0]) =>
       editingAgence ? agencesApi.update(editingAgence.Idagence, data) : agencesApi.create(data),
     onSuccess: agency => {
@@ -109,6 +111,7 @@ const AgenceFormScreen = () => {
   });
 
   const handleSubmit = () => {
+    if (isPending) return;
     if (!validate()) return;
 
     const data = {
@@ -132,7 +135,7 @@ const AgenceFormScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <FeedbackScroll errors={errors} {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -231,7 +234,7 @@ const AgenceFormScreen = () => {
             </Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
+      </FeedbackScroll>
     </KeyboardAvoidingView>
   );
 };

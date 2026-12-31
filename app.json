@@ -23,17 +23,47 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-notifications", { "defaultChannel": "motoka", "color": "#2563EB" }],
+      "expo-dev-client",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "motoka",
+          "color": "#2563EB"
+        }
+      ],
       "@react-native-community/datetimepicker",
-      ["expo-image-picker", { "photosPermission": "Choisir le logo de votre agence.", "microphonePermission": false, "cameraPermission": false }],
-      ["expo-camera", { "cameraPermission": "Scanner les billets Motoka à l’embarquement.", "recordAudioAndroid": false, "microphonePermission": false }],
-      ["expo-location", {
-        "isAndroidBackgroundLocationEnabled": true,
-        "isAndroidForegroundServiceEnabled": true,
-        "isIosBackgroundLocationEnabled": true,
-        "locationAlwaysAndWhenInUsePermission": "Motoka suit la course en arrière-plan uniquement après activation du partage.",
-        "locationWhenInUsePermission": "Motoka utilise votre position pour suivre votre course lorsque vous activez le partage."
-      }]
-    ]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choisir le logo de votre agence.",
+          "microphonePermission": false,
+          "cameraPermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scanner les billets Motoka à l’embarquement.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "Motoka suit la course en arrière-plan uniquement après activation du partage.",
+          "locationWhenInUsePermission": "Motoka utilise votre position pour suivre votre course lorsque vous activez le partage."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9949a6ca-51ff-4a3e-ac0c-16faa57a40d7"
+      }
+    },
+    "owner": "avinovic"
   }
 }

@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import { expense as recordExpense, useJournal } from '../../offline/journal';
 import { BalanceCard, Trend } from './FinanceOverview';
 import { SearchBar } from '../../components/ListHeader';
@@ -149,7 +151,7 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
       ? transactionsApi.getAll(pageParam, journal) : depensesApi.getAll(pageParam, journal),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-  const entries = tab === 'Bilan' ? [] : ledger.data?.pages.flatMap(p=>p.data) ?? [];
+  const entries = tab === 'Bilan' ? [] : uniqueRows(ledger.data?.pages, row => 'IdDepense' in row ? 'd' + row.IdDepense : 'r' + row.IdTransactionFinance);
   const entryDate = (row:Entry)=>journalDay('IdDepense' in row ? row.Date_Depense : row.Date_Paiement);
   const query = tab === 'Bilan' ? report : ledger;
   const create = (expense: boolean) => navigation.navigate('FinanceForm', { expense, agency: filters.Idagence, branch: filters.Idsuccursale, devise: filters.devise });
@@ -237,7 +239,7 @@ export function FinanceScreen({ navigation }: NativeStackScreenProps<MoreStackPa
       {tab === 'Bilan' && report.data && !report.error && <ProfitPanel filters={filters} />}
 
     </View>}
-    ListEmptyComponent={tab !== 'Bilan' && !query.isLoading && !query.error ? <Text style={{ color: theme.text }}>Aucune écriture</Text> : null} />;
+    ListEmptyComponent={tab !== 'Bilan' && !query.isLoading && !query.error ? <EmptyState icon="receipt" title="Aucune écriture" /> : null} />;
 }
 
 export function FinanceForm({ navigation, route }: NativeStackScreenProps<MoreStackParamList, 'FinanceForm'>) {

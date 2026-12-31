@@ -171,11 +171,21 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   const parcel = await colisApi.create({ reference: 'box1', payeur:'partage',encaissement:{centimes:4000,mode:'especes'}, Idsuccursale_destination:to, nomExpediteur: 'Marie', TelephoneExpedit: '123456',
     nomDestinateur: 'Paul', Poids: 2, prix: 100, devise: 'CDF', methode_calcul_prix: 'manuel', Idagence: agency.Idagence });
   const parcelId = parcel.data.Idcolis;
+  const {verify} = require('../src/api/verification');
+  async function publicState(expected) {
+    const result = await verify(parcel.data.CodeColis);
+    assert.equal(result.etat, expected);
+    assert.equal(result.type, 'colis');
+    for (const field of ['otp','Otp_valide','TelephoneExpedit','nomExpediteur','nomDestinateur','telephone_destinataire'])
+      assert.ok(!(field in result),field);
+  }
+  await publicState('enregistre');
   const count = async status => (await colisApi.getAll(1, undefined, undefined, status)).total;
   assert.equal(await count('enregistre'), 1);
   assert.equal(parcel.data.Idsuccursale_destination,to);
   assert.ok((await colisApi.trips(parcelId)).data.some(r=>r.Idcource===id));
   await coursesApi.attachColis(id, [parcelId]);
+  await publicState('affecte');
   await login('driver', 'chauffeur');
   assert.deepEqual((await coursesApi.getAll()).data.map(row => row.Idcource), [id]);
   assert.equal((await coursesApi.getAll(1,'en_attente',true)).data[0].Idcource,id);
@@ -197,6 +207,7 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   assert.ok((await coursesApi.getById(id)).depart_signale_le);
   assert.equal((await notificationsApi.getAll(1, true)).data[0].titre, 'Départ signalé');
   await coursesApi.update(id, { statut_enum: 'en_cours' });
+  await publicState('en_transit');
   await login('driver', 'chauffeur');
   assert.equal((await coursesApi.getAll(1,'en_cours',true)).data[0].Idcource,id);
   const ticket = await supportApi.create({ sujet: 'Péage', categorie: 'Finances', priorite_ENUM: 'haute',
@@ -229,6 +240,7 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   await coursesApi.update(id, payment);
   await assert.rejects(coursesApi.update(id, payment), /clôturée/);
   assert.equal(await count('recu'), 1);
+  await publicState('disponible');
   assert.equal(await count('enregistre'), 0);
   const delivery = { statut_enum: 'livre', otp_saisi: parcel.otp };
   await login('depart', 'adminSuccursale');
@@ -260,7 +272,9 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   assert.equal(settledTrip.bilan_cloture.devises.CDF.du_colis,6000);
   assert.equal(settledTrip.bilan_actuel.devises.CDF.du_colis,0);
   await colisApi.update(parcelId, delivery);
+  await publicState('remise_validee');
   await colisApi.update(parcelId, { statut_enum: 'recupere' });
+  await publicState('recupere');
   assert.equal(await count('recu'), 0);
   assert.equal(await count('recupere'), 1);
   await login('agency', 'adminAgence');
@@ -293,5 +307,89 @@ test('four authenticated mobile accounts share one trip and settle it once', asy
   assert.equal(detail.messages.length, 6);
   assert.equal(detail.messages[3].contenu, 'Dépense enregistrée.');
   await assert.rejects(supportApi.reply(ticketId, 'Suite'), e => e.response?.status === 409);
+  await state().logout();
+});
+
+test('O8 Beni–Goma: seat conflict, counter payment and individual boarding', async t => {
+  await startApi(t);
+  const {vehiculesApi} = require('../src/api/vehicules');
+  const {itinerariesApi} = require('../src/api/itineraries');
+  const {travellerApi} = require('../src/api/traveller');
+  const {passagersApi} = require('../src/api/passagers');
+  const {verify} = require('../src/api/verification');
+  const state = useAuthStore.getState;
+  const status = expected => error => error.response?.status === expected;
+  await state().login('agency@example.org','password');
+  const Idagence = state().user.Idagence;
+  const branch = async (ville,telephone) => (await succursalesApi.create({
+    nom:ville, ville, adresse:'Centre', telephone, Idagence,
+  })).Idsuccursale;
+  const from = await branch('Beni','0991234101');
+  const to = await branch('Goma','0991234102');
+  const {user} = await chauffeursApi.create({name:'Test', email:'driver@example.org',telephone:'0991234103',
+    password:'password',password_confirmation:'password',Idagence,Idsuccursale:from});
+  const {chauffeur} = await chauffeursApi.update(user.id,{numeroPermis:'BEN123',DateValidite:'2099-12-31',commission:10});
+  const car = await vehiculesApi.create({immatriculation:'BGO123',TypeVehicule:'taxi',marque:'Test',
+    Capacite:4,CapacitePassagers:4,kilometrage:10,Date_Expir_Assurance:'2099-01-01',visiteTech:'2099-01-01',
+    Idagence,Idsuccursale:from});
+  const route = await itinerariesApi.create({nom:'Beni Goma',adresse_depart:'Beni',adresse_arrivee:'Goma',
+    prix_base_passager:12500,Idsuccursale_depart:from,Idsuccursale_arrivee:to,Idagence});
+  const payload = {reference_creation:'o8-beni-goma',nomCourse:'Beni Goma',type_course:'passager',
+    AdresseDepart:'Beni',AdresseArrive:'Goma',Idchauffeur:chauffeur.Idchauffeur,Idvehicule:car.id,
+    Idsuccursale:from,Idsuccursale_arrivee:to,Iditinerary:route.Iditinerary,Idagence,
+    LatitudeDepart:0.49,LongitudeDepart:29.47,LatitudeArrivee:-1.68,LongitudeArrive:29.23,
+    Distance_Km:300,PrixEstime:25000,departureTime:new Date(Date.now()+2*86400000).toISOString(),publiee:true};
+  const trip = await coursesApi.create(payload);
+  const id = trip.Idcource;
+  await assert.rejects(coursesApi.create(payload), /déjà enregistrée/i);
+  assert.equal((await coursesApi.getAll()).total,1);
+  await state().logout();
+  const guest = await travellerApi.connect('client@example.org','pass-12345',{
+    nom:'Alice',telephone:'0991234104',password_confirmation:'pass-12345'});
+  const seats = await travellerApi.seats(guest.token,id);
+  assert.equal(seats.capacite,4);
+  assert.equal(Number(seats.tarif_cdf),12500);
+  const request = {voyage:id,tarif_cdf:seats.tarif_cdf,noms:['Alice','Sarah'],sieges:[1,3],reference:'beni-group-1'};
+  const held = await travellerApi.reserve(guest.token,request);
+  assert.equal((await travellerApi.reserve(guest.token,request)).id,held.id);
+  const other = await travellerApi.connect('other@example.org','pass-12345',{
+    nom:'Paul',telephone:'0991234105',password_confirmation:'pass-12345'});
+  await assert.rejects(travellerApi.reserve(other.token,{...request,noms:['Paul'],sieges:[3],reference:'beni-other-1'}),status(409));
+  assert.equal((await travellerApi.history(other.token)).data.length,0);
+  await travellerApi.logout(other.token);
+  await state().login('agency@example.org','password');
+  await assert.rejects(passagersApi.issue(held.id),status(409));
+  await passagersApi.collectAtCounter(held.id,2500000,2500000);
+  await passagersApi.collectAtCounter(held.id,2500000,2500000);
+  const receipts = (await apiClient.get('/passagers/'+held.id+'/reglements')).data.data;
+  assert.equal(receipts.length,1);
+  assert.equal(Number(receipts[0].centimes),2500000);
+  const wallet = (await travellerApi.history(guest.token)).wallet;
+  const people = wallet.find(row=>row.id===held.id).voyageurs;
+  assert.equal(people.length,2);
+  const [a,b] = people.map(p=>p.billet);
+  assert.ok(a && b && a!==b);
+  assert.equal((await verify(a)).etat,'valide');
+  assert.equal((await passagersApi.board(id,a)).siege,1);
+  assert.equal((await verify(a)).etat,'utilise');
+  assert.equal((await verify(b)).etat,'valide');
+  await assert.rejects(passagersApi.board(id,a),status(409));
+  assert.equal((await passagersApi.board(id,b)).siege,3);
+  assert.equal((await verify(b)).etat,'utilise');
+  await coursesApi.update(id,{appliquer_billets:true,PrixReel:25000});
+  await coursesApi.update(id,{statut_enum:'en_cours'});
+  const {bilan_actuel} = await coursesApi.getById(id);
+  assert.equal(Number(bilan_actuel.ecart_cdf),0);
+  await coursesApi.update(id,{statut_enum:'termine',version_bilan:bilan_actuel.version});
+  assert.equal((await transactionsApi.getAll()).total,1);
+  assert.equal(Number((await transactionsApi.report()).CDF.solde),25000);
+  const vehicle = await vehiculesApi.getById(car.id);
+  assert.equal(Number(vehicle.kilometrage),10);
+  assert.equal(Number(vehicle.km_estimes),300);
+  await vehiculesApi.recordMileage(car.id,308);
+  const corrected = await vehiculesApi.getById(car.id);
+  assert.equal(Number(corrected.kilometrage),308);
+  assert.equal(Number(corrected.km_estimes),0);
+  await travellerApi.logout(guest.token);
   await state().logout();
 });

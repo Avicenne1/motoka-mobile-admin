@@ -722,7 +722,7 @@ test('Une reprise de paiement guichet conserve sa référence et son montant en 
     await passagersApi.collectAtCounter(42,500000);
     await passagersApi.collectAtCounter(42,500000);
     assert.deepEqual(calls[0],['/passagers/42/reglements',{
-      reference:'guichet-42',guichet:true,nature:'paiement',mode:'especes',centimes:500000,
+      reference:'guichet-42',paye_avant:0,dernier_recu:0,guichet:true,nature:'paiement',mode:'especes',centimes:500000,
     }]);
     assert.deepEqual(calls[1],calls[0]);
   } finally {apiClient.defaults.adapter = original;}
@@ -1022,4 +1022,112 @@ test('loyalty feed uses the traveller token, partial preferences and explicit re
     assert.equal(scheduled[0].date,Date.parse(date));
     assert.match(scheduled[0].key,/^motoka-fidelite-/);
   } finally {apiClient.defaults.adapter=original;}
+});
+
+test('role changes preserve notification text without opening unavailable screens',()=>{
+  const {canOpenNotification,canSellTickets,courseKey}=require('../src/navigation/access');
+  for(const role of ['superAdmin','adminAgence','adminSuccursale','dispatcher','chauffeur','client',null]){
+    const manager=['superAdmin','adminAgence','adminSuccursale'].includes(role);
+    const staff=manager||role==='dispatcher';
+    for(const kind of ['budget','controle','echeance','transfert','abonnement'])
+      assert.equal(canOpenNotification(role,kind),manager);
+    for(const kind of ['retrait','colis','vehicule'])
+      assert.equal(canOpenNotification(role,kind),staff);
+    assert.equal(canOpenNotification(role,'salaire'),role==='chauffeur');
+    for(const kind of ['support','course']) assert.equal(canOpenNotification(role,kind),staff||role==='chauffeur');
+    assert.equal(canOpenNotification(role,'unknown'),false);
+    assert.equal(canSellTickets(role,5,5),staff);
+    assert.equal(canSellTickets(role,5,8),role==='superAdmin');
+  }
+  assert.equal(canSellTickets('adminSuccursale',null,5),false);
+  assert.equal(canSellTickets('adminAgence',null,5),true);
+  const user={id:8,Idagence:3,Idsuccursale:1};
+  const key=courseKey(20,user,'adminSuccursale');
+  for(const change of [{id:9},{Idagence:7},{Idsuccursale:2}])
+    assert.notDeepEqual(key,courseKey(20,{...user,...change},'adminSuccursale'));
+  assert.notDeepEqual(key,courseKey(20,user,'chauffeur'));
+});
+
+test('course visibility errors stop retries but intermittent failures remain retryable',async()=>{
+  const {coursesApi,CourseUnavailable,retryCourse}=require('../src/api/courses');
+  const original=apiClient.defaults.adapter;
+  try {
+    for(const status of [403,404,503]){
+      apiClient.defaults.adapter=async config=>{
+        throw new AxiosError('error','ERR_BAD_RESPONSE',config,null,{config,status,data:{},headers:{}});
+      };
+      await assert.rejects(coursesApi.getById(17),error=>{
+        assert.equal(error instanceof CourseUnavailable,status!==503);
+        assert.equal(retryCourse(0,error),status===503);
+        assert.equal(retryCourse(2,error),false);
+        return true;
+      });
+    }
+  } finally {apiClient.defaults.adapter=original;}
+});
+
+test('ticket payment snapshot checks net receipts and identifies reversals even at equal balance',()=>{
+  const {paymentState}=require('../src/screens/courses/payments');
+  assert.equal(paymentState(0,undefined),null);
+  assert.deepEqual(paymentState(0,[]),{paye_avant:0,dernier_recu:0});
+  const list=[{nature:'remboursement',id:14,centimes:500},{nature:'paiement',id:12,centimes:1500}];
+  assert.deepEqual(paymentState(1000,list),{paye_avant:1000,dernier_recu:14});
+  assert.equal(paymentState(1500,list),null);
+  assert.equal(paymentState(0,[{nature:'incorrect',id:2,centimes:10}]),null);
+});
+
+test('list polling stops off screen and beyond page one, overlapping pages keep one updated row', () => {
+  const {listInterval,uniqueRows} = require('../src/api/listPolicy');
+  assert.equal(listInterval(true,1,20000),20000);
+  assert.equal(listInterval(false,1,20000),false);
+  assert.equal(listInterval(true,2,30000),false);
+  const pages = [{data:[{id:1},{id:2}]},{data:[{id:2,paid:true},{id:3}]}];
+  assert.deepEqual(uniqueRows(pages,row=>row.id),[{id:1},{id:2,paid:true},{id:3}]);
+});
+
+test('truncated course pages retain the retryable error type', async () => {
+  const {coursesApi} = require('../src/api/courses');
+  const {InvalidPageError} = require('../src/api/response');
+  const adapter = apiClient.defaults.adapter;
+  try {
+    apiClient.defaults.adapter = async config => ({config,status:200,data:'{"data":',headers:{}});
+    await assert.rejects(coursesApi.getAll(),InvalidPageError);
+  } finally {
+    apiClient.defaults.adapter = adapter;
+  }
+});
+
+test('React key 22 stays unique across pages, options and mixed numeric IDs', () => {
+  const {uniqueRows,uniqueItems} = require('../src/api/listPolicy');
+  const rows = [{id:22,value:'old'},{id:23},{id:'22',value:'new'}];
+  assert.deepEqual(uniqueRows([{data:rows.slice(0,2)},{data:rows.slice(2)}],r=>r.id),[rows[2],rows[1]]);
+  assert.deepEqual(uniqueItems(rows,r=>r.id),[rows[2],rows[1]]);
+  assert.equal(uniqueItems([{id:'d22'},{id:'r22'}],r=>r.id).length,2);
+});
+
+test('parcel form validates routes, decimal amounts and partial payment before sending', () => {
+  const {parcelErrors} = require('../src/utils/parcelValidation');
+  const input = {agency:'7',branch:'1',destination:'2',sender:'A',phone:'099',recipient:'B',
+    weight:'0,1',amount:'10.50',byWeight:true,total:105,payer:'partage',initial:50};
+  assert.deepEqual(parcelErrors(input),{});
+  for (const [key,value] of Object.entries({destination:'1',weight:'0.09',amount:'10000000',sender:' ',phone:'',recipient:'',initial:105})) {
+    assert.ok(parcelErrors({...input,[key]:value})[key],key);
+  }
+  assert.ok(parcelErrors({...input,amount:'1,234'}).amount);
+  assert.deepEqual(parcelErrors({...input,total:0,initial:0,amount:'0'}),{});
+});
+
+test('course 422 errors retain individual messages and accept plain strings',async()=>{
+  const {coursesApi,CourseValidationError} = require('../src/api/courses');
+  const adapter=apiClient.defaults.adapter;
+  try {
+    apiClient.defaults.adapter=async config=>{throw new AxiosError('validation',null,config,null,{
+      status:422,data:{errors:{Idchauffeur:['Chauffeur indisponible'],departureTime:'Départ passé',other:[]}}
+    });};
+    await assert.rejects(coursesApi.create({}),error=>{
+      assert.ok(error instanceof CourseValidationError);
+      assert.deepEqual(error.fields,{Idchauffeur:'Chauffeur indisponible',departureTime:'Départ passé'});
+      return true;
+    });
+  } finally {apiClient.defaults.adapter=adapter;}
 });

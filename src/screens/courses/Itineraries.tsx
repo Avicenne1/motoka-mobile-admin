@@ -1,3 +1,6 @@
+import { uniqueRows } from '../../api/listPolicy';
+import { ListSkeleton } from '../../components/ListHeader';
+import EmptyState from '../../components/list/EmptyState';
 import { MapButton } from './RouteGuide';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TextInput, View } from 'react-native';
@@ -41,10 +44,10 @@ export function ItineraryList({ navigation }: NativeStackScreenProps<MoreStackPa
         placeholderTextColor={theme.textMuted} style={{ backgroundColor: theme.surface, color: theme.text, borderRadius: 12, padding: 12 }} />
       {list.error && <Text onPress={() => list.refetch()} style={{ color: theme.error }}>{list.error.message} · Réessayer</Text>}
     </View>
-    <FlatList contentContainerStyle={styles.page} data={list.data?.pages.flatMap(page => page.data) ?? []}
+    <FlatList contentContainerStyle={styles.page} data={uniqueRows(list.data?.pages, row => row.Iditinerary)}
       refreshing={list.isRefetching} onRefresh={() => list.refetch()} keyExtractor={item => String(item.Iditinerary)}
       onEndReached={() => { if (list.hasNextPage && !list.isFetching) void list.fetchNextPage(); }}
-      ListEmptyComponent={list.isLoading ? <ActivityIndicator /> : list.error ? null : <Text style={{ color: theme.text }}>Aucun itinéraire trouvé</Text>}
+      ListEmptyComponent={list.isLoading ? <ListSkeleton/> : list.error ? null : <EmptyState icon="map-marker-path" title="Aucun itinéraire trouvé" />}
       ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator /> : null}
       renderItem={({ item }) => <View style={[styles.card, { backgroundColor: theme.surface }]}>
         <Text style={[styles.heading, { color: theme.text }]}>{item.nom}</Text>

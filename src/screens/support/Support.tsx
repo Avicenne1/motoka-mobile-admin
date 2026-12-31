@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import ChoiceRow from '../../components/ChoiceRow';
 import { ListSkeleton, SearchBar } from '../../components/ListHeader';
 import { SectionHeading } from '../../components/forms/SectionGuide';
@@ -69,7 +71,7 @@ export function SupportList({ navigation }: Screen<'Support'>) {
     getNextPageParam: p => p.current_page < p.last_page ? p.current_page + 1 : undefined,
   });
   return <FlatList style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
-    data={list.data?.pages.flatMap(page => page.data) ?? []} keyExtractor={t => String(t.IdTicketSupp)}
+    data={uniqueRows(list.data?.pages, row => row.IdTicketSupp)} keyExtractor={t => String(t.IdTicketSupp)}
     onEndReached={() => { if (list.hasNextPage && !list.isFetching) void list.fetchNextPage(); }}
     refreshing={list.isRefetching} onRefresh={() => list.refetch()} keyboardShouldPersistTaps="handled"
     ListHeaderComponent={<View style={{ gap: 10 }}>
@@ -96,7 +98,7 @@ export function SupportList({ navigation }: Screen<'Support'>) {
       {list.error && <Action label={list.error.message + ' · Réessayer'} onPress={() => list.refetch()} />}
     </View>}
     ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={theme.primary}/> : null}
-    ListEmptyComponent={list.isLoading ? <ListSkeleton/> : !list.error ? <Text style={{ color: theme.text }}>Aucun ticket trouvé</Text> : null}
+    ListEmptyComponent={list.isLoading ? <ListSkeleton/> : !list.error ? <EmptyState icon="message-outline" title="Aucun ticket trouvé" /> : null}
     renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => navigation.navigate('SupportDetail', { id: item.IdTicketSupp })}>
       <Summary item={item} />
     </Pressable>} />;

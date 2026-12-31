@@ -33,6 +33,8 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -46,3 +48,6 @@ google-services.json
 GoogleService-Info.plist
 *firebase-adminsdk*.json
 *.p8
+/credentials.json
+/service-account*.json
+/google-services*.json

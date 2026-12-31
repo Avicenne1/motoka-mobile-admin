@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import { ListSkeleton, SearchBar } from '../../components/ListHeader';
 import React, { useState, useEffect } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
@@ -35,7 +37,7 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
   });
   const count = [search, job, active, branch, role === 'superAdmin' && agency].filter(Boolean).length;
   return <FlatList style={{ backgroundColor: theme.background }} contentContainerStyle={styles.page}
-    keyboardShouldPersistTaps="handled" data={list.data?.pages.flatMap(p => p.data) ?? []}
+    keyboardShouldPersistTaps="handled" data={uniqueRows(list.data?.pages, row => row.id)}
     keyExtractor={item => String(item.id)} refreshing={list.isRefetching} onRefresh={list.refetch}
     onEndReached={() => { if (list.hasNextPage && !list.isFetching && !list.error) void list.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 12 }}>
@@ -59,7 +61,7 @@ export default function UserListScreen({ navigation }: NativeStackScreenProps<Mo
         <ScopeFields filter agency={agency} branch={branch} onAgency={v => { setAgency(v); setBranch(''); }} onBranch={setBranch} />
       </View>}
     </View>}
-    ListEmptyComponent={!list.isFetching && !list.error ? <Text style={{ color: theme.textSecondary }}>Aucun compte trouvé.</Text> : null}
+    ListEmptyComponent={!list.isFetching && !list.error ? <EmptyState icon="account-search-outline" title="Aucun compte trouvé." /> : null}
     ListFooterComponent={list.isLoading ? <ListSkeleton/> : list.isFetching ? <ActivityIndicator color={theme.primary} /> :
       list.error ? <Action label={list.error.message + ' · Réessayer'} onPress={() => list.refetch()} /> : null}
     renderItem={({ item }) => <TouchableOpacity style={[styles.card, { backgroundColor: theme.surface }]}

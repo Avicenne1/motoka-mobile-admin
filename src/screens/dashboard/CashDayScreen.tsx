@@ -1,3 +1,4 @@
+import { uniqueRows } from '../../api/listPolicy';
 import DriverAccounts from './DriverAccounts';
 import { CashTransfers } from './CashTransfers';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
@@ -85,7 +86,7 @@ function History({params,open}:{params:Filters;open:(row:ClosedDay)=>void}) {
       {params:{...params,page:pageParam}})).data.data,
     getNextPageParam:p=>p.current_page<p.last_page?p.current_page+1:undefined,
   });
-  const rows = q.data?.pages.flatMap(page=>page.data) ?? [];
+  const rows = uniqueRows(q.data?.pages, row => row.id);
   return <View style={{gap:10}}>
     <Text style={{color:t.textSecondary}}>Clôtures jusqu’au {pretty(params.jour)} · {params.devise}</Text>
     {!q.isLoading && !q.error && !rows.length && <Text style={{color:t.text}}>Aucune clôture sur cette sélection.</Text>}

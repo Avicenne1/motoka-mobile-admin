@@ -1,3 +1,5 @@
+import { uniqueRows } from '../../api/listPolicy';
+import EmptyState from '../../components/list/EmptyState';
 import ListHeader, { ListSkeleton } from '../../components/ListHeader';
 // src/screens/succursales/SuccursaleListScreen.tsx
 import React, { useEffect, useState } from 'react';
@@ -85,19 +87,14 @@ const SuccursaleListScreen = () => {
     queryFn: ({ pageParam }) => succursalesApi.getAll(pageParam, Number(agency) || undefined, term),
     getNextPageParam: page => page.current_page < page.last_page ? page.current_page + 1 : undefined,
   });
-  const succursales = data?.pages.flatMap(page => page.data) ?? [];
+  const succursales = uniqueRows(data?.pages, row => row.Idsuccursale);
   const loadMore = () => {
     if (!isFetching && hasNextPage && !error) void fetchNextPage();
   };
 
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <MaterialCommunityIcons name="office-building-outline" size={64} color={theme.textMuted} />
-      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-        Aucune succursale trouvée
-      </Text>
-    </View>
-  );
+  const renderEmpty = () => <EmptyState icon="office-building-outline" title="Aucune succursale trouvée"
+    subtitle={search ? 'Essayez un autre terme ou effacez la recherche.' : undefined}
+    actionLabel={search ? 'Effacer la recherche' : undefined} onAction={()=>setSearch('')} />;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>

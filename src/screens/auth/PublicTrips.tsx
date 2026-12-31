@@ -1,3 +1,6 @@
+import { uniqueRows } from '../../api/listPolicy';
+import { ListSkeleton } from '../../components/ListHeader';
+import EmptyState from '../../components/list/EmptyState';
 import React, {useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -76,7 +79,7 @@ export default function PublicTrips({navigation}:NativeStackScreenProps<AuthStac
       <Text style={{color:t.text,fontWeight:'700',flex:1}}>Mes voyages et billets</Text>
       <Icon name="chevron-right" color={t.textSecondary} size={22}/>
     </Pressable>
-    <FlatList data={query.data?.pages.flatMap(p=>p.data)??[]} keyExtractor={item=>String(item.id)}
+    <FlatList data={uniqueRows(query.data?.pages, row => row.id)} keyExtractor={item=>String(item.id)}
       contentContainerStyle={{paddingHorizontal:14,gap:12,paddingBottom:32}} keyboardShouldPersistTaps="handled"
       onRefresh={()=>query.refetch()} refreshing={query.isRefetching}
       onEndReached={()=>{if(query.hasNextPage&&!query.isFetching&&!query.error) void query.fetchNextPage();}}
@@ -117,8 +120,8 @@ export default function PublicTrips({navigation}:NativeStackScreenProps<AuthStac
         {!!query.error && <><Text style={{color:t.error}}>Impossible de charger les départs.</Text>
           <Action label="Réessayer" onPress={()=>query.refetch()}/></>}
       </View>}
-      ListEmptyComponent={query.isLoading?<ActivityIndicator color={t.primary}/>:query.error?null:
-        <Text style={{textAlign:'center',padding:16,color:t.textSecondary}}>Aucun départ publié pour cette recherche.</Text>}
+      ListEmptyComponent={query.isLoading?<ListSkeleton/>:query.error?null:
+        <EmptyState icon="bus-clock" title="Aucun départ publié pour cette recherche." />}
       ListFooterComponent={query.isFetchingNextPage?<ActivityIndicator color={t.primary}/>:null}
       renderItem={({item})=><TripCard trip={item} reserve={()=>navigation.navigate('Traveller',{trip:item.id})}/>}/>
   </SafeAreaView>;

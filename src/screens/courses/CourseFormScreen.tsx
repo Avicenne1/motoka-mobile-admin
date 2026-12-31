@@ -1,3 +1,6 @@
+import { useSubmitMutation } from '../../hooks/useSubmitMutation';
+import { FeedbackScroll, FieldError } from '../../components/forms/FeedbackScroll';
+import { useDraft, useDraftScope } from '../../offline/useDraft';
 import ChoiceRow from '../../components/ChoiceRow';
 import { useSectionGuide } from '../../components/forms/SectionGuide';
 import DateField from '../../components/forms/DateField';
@@ -17,9 +20,9 @@ import {
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CourseStackParamList } from '../../navigation/AppNavigator';
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { useThemeColors } from '../../stores/themeStore';
-import { coursesApi, type CreateCourseRequest } from '../../api/courses';
+import { coursesApi, CourseValidationError, type CreateCourseRequest } from '../../api/courses';
 import { vehiculesApi } from '../../api/vehicules';
 import { chauffeursApi } from '../../api/chauffeurs';
 import { itinerariesApi } from '../../api/itineraries';
@@ -105,7 +108,7 @@ const CourseFormScreen = () => {
     queryFn: () => coursesApi.branches(Number(formData.Idagence)),
   });
   const options = (branches.data ?? []).map(b => ({ value: String(b.Idsuccursale), label: b.nom + ' · ' + b.ville }));
-  const addClient = useMutation({
+  const addClient = useSubmitMutation({
     mutationFn: () => coursesApi.createClient(Number(formData.Idagence), formData.nomClient.trim(), formData.telephoneClient.trim()),
     onError: e => Alert.alert('Client non enregistré', e.message),
     onSuccess: async client => {
@@ -205,7 +208,10 @@ const CourseFormScreen = () => {
     for (const key of ['PrixEstime', 'PrixReel'] as const) {
       if ((key === 'PrixEstime' || formData[key]) && !/^\d+([.,]\d{1,2})?$/.test(formData[key])) newErrors[key] = key === 'PrixEstime' ? 'Indiquez un prix estimé valide en CDF' : 'Prix réel invalide';
     }
-    if (formData.Idclient === 'new' && (!formData.nomClient.trim() || !formData.telephoneClient.trim())) newErrors.Idclient = 'Nom et téléphone requis';
+    if (formData.Idclient === 'new') {
+      if (!formData.nomClient.trim()) newErrors.nomClient = 'Indiquez le nom du client.';
+      if (!formData.telephoneClient.trim()) newErrors.telephoneClient = 'Indiquez le téléphone du client.';
+    }
     if (isEditing && formData.Idclient === 'new') newErrors.Idclient = 'Enregistrez le nouveau client avant de modifier la course';
     if (formData.arrivalTime) {
       const arrivalDate = new Date(formData.arrivalTime.replace(' ', 'T'));
@@ -229,15 +235,32 @@ const CourseFormScreen = () => {
     if (formData.nomCourse.trim().length > 50) newErrors.nomCourse = 'Nom de course limité à 50 caractères';
     if (formData.AdresseDepart.trim().length > 50) newErrors.AdresseDepart = 'Adresse de départ limitée à 50 caractères';
     if (formData.AdresseArrive.trim().length > 50) newErrors.AdresseArrive = 'Adresse d’arrivée limitée à 50 caractères';
-    if (Object.keys(newErrors).length) Alert.alert('Vérifiez la course', Object.values(newErrors).join('\n'));
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const createMutation = useMutation({
-    mutationFn: coursesApi.create,
-    onError: e => Alert.alert('Enregistrement impossible', e.message),
-    onSuccess: () => {
+  const [creationRef, setCreationRef] = useState(() => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+  const draft = useDraft(isEditing ? null : 'course', { formData, branch, arrival, margin, publish, creationRef }, data => {
+    setFormData(data.formData); setBranch(data.branch); setArrival(data.arrival);
+    setMargin(data.margin); setPublish(data.publish); setCreationRef(data.creationRef);
+  }, route.params?.draftAt);
+  function failed(error: Error) {
+    if (error instanceof CourseValidationError) {
+      const aliases: Record<string,string> = {Idsuccursale:'branch', Idsuccursale_arrivee:'arrival'};
+      setErrors(Object.fromEntries(Object.entries(error.fields).map(([name,value])=>[aliases[name] ?? name,value])));
+    } else Alert.alert('Enregistrement impossible',error.message);
+  }
+  const createMutation = useSubmitMutation({
+    mutationFn: (input: Parameters<typeof coursesApi.create>[0]) => {
+      draft.flush();
+      return coursesApi.create(input).then(course => {
+        if (!course?.Idcource) throw new Error('Création non confirmée. Vérifiez la liste des courses avant de réessayer.');
+        return course;
+      });
+    },
+    onError: failed,
+    onSuccess: async () => {
+      await draft.finish();
       void queryClient.invalidateQueries({ queryKey: ['course-clients'] });
       for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
@@ -247,9 +270,9 @@ const CourseFormScreen = () => {
     },
   });
 
-  const updateMutation = useMutation({
+  const updateMutation = useSubmitMutation({
     mutationFn: (data: CreateCourseRequest) => coursesApi.update(editingCourse!.Idcource, data),
-    onError: e => Alert.alert('Enregistrement impossible', e.message),
+    onError: failed,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['course-clients'] });
       for (const key of ['chauffeurs', 'chauffeur', 'chauffeur-courses', 'vehicules', 'vehicule']) {
@@ -262,6 +285,7 @@ const CourseFormScreen = () => {
   });
 
   const handleSubmit = () => {
+    if (isPending) return;
     if (!validate()) return;
 
     const baseData: CreateCourseRequest = {
@@ -283,18 +307,22 @@ const CourseFormScreen = () => {
       arrivalTime: formData.arrivalTime ? new Date(formData.arrivalTime.replace(' ', 'T')).toISOString() : null,
     };
     if (isEditing) updateMutation.mutate(baseData);
-    else createMutation.mutate(baseData);
+    else createMutation.mutate({ ...baseData, reference_creation: creationRef });
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
   const errorMessage = createMutation.error?.message || updateMutation.error?.message;
 
+  if (draft.prompt) return <ScrollView style={{backgroundColor:theme.background}} contentContainerStyle={{padding:20}}>
+    {draft.prompt}
+    <TouchableOpacity onPress={()=>navigation.goBack()}><Text style={{color:theme.primary,padding:16}}>Retour</Text></TouchableOpacity>
+  </ScrollView>;
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <ScrollView {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <FeedbackScroll errors={errors} {...guide.scroll} style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={[styles.header, { backgroundColor: theme.surface }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
@@ -305,6 +333,7 @@ const CourseFormScreen = () => {
           <View style={{ width: 40 }} />
         </View>
         {guide.bar}
+        {draft.notice}
 
         {errorMessage && (
           <View style={[styles.errorBanner, { backgroundColor: theme.error + '20' }]}>
@@ -337,13 +366,14 @@ const CourseFormScreen = () => {
 
           {!isEditing && <ScopeFields agency={formData.Idagence} branch={branch} hideBranch onBranch={setBranch}
             onAgency={Idagence => { setBranch(''); setArrival(''); setFormData(old => ({ ...old, Idagence, Idclient: '', Idchauffeur: '', Idvehicule: '', Iditinerary: '' })); }} />}
+          {errors.Idagence && <FieldError message={errors.Idagence} />}
           {localBranch ? <Text style={{ color: theme.text }}>Départ · {options.find(b => b.value === branch)?.label ?? branch}</Text> :
             <SelectField label="Succursale de départ" required value={branch} options={options} error={errors.branch}
               onSelect={value => { setBranch(value); setArrival(''); setFormData(old => ({ ...old, Idvehicule: '', Idchauffeur: '', Iditinerary: '' })); }} />}
           <SelectField label="Succursale d’arrivée" required value={arrival} options={options.filter(b => b.value !== branch)}
             error={branches.error?.message || (branches.data && options.length < 2 ? 'Deux succursales sont nécessaires dans cette agence.' : errors.arrival)}
             onSelect={setArrival} />
-          <SelectField label="Itinéraire" error={lineError?.message} value={formData.Iditinerary} options={itineraireOptions}
+          <SelectField label="Itinéraire" error={errors.Iditinerary || lineError?.message} value={formData.Iditinerary} options={itineraireOptions}
             onSelect={value => {
               const it = itinerairesData?.find(i => String(i.Iditinerary) === value);
               const origin = it?.Idsuccursale ?? it?.Idsuccursale_depart;
@@ -363,12 +393,11 @@ const CourseFormScreen = () => {
               ...(clients.data ?? []).map(c => ({ value: String(c.Idclient), label: c.nomClient + ' · ' + c.telephoneClient })),
             ]} />
           {formData.Idclient === 'new' && <>
-            <FormField label="Nom du client" required maxLength={50} value={formData.nomClient} onChangeText={nomClient => setFormData({ ...formData, nomClient })} />
-            <FormField label="Téléphone du client" required maxLength={50} keyboardType="phone-pad" value={formData.telephoneClient} onChangeText={telephoneClient => setFormData({ ...formData, telephoneClient })} />
+            <FormField label="Nom du client" required maxLength={50} value={formData.nomClient} error={errors.nomClient} onChangeText={nomClient => setFormData({ ...formData, nomClient })} />
+            <FormField label="Téléphone du client" required maxLength={50} keyboardType="phone-pad" value={formData.telephoneClient} error={errors.telephoneClient} onChangeText={telephoneClient => setFormData({ ...formData, telephoneClient })} />
             <Action label="Enregistrer et sélectionner ce client" onPress={() => addClient.mutate()}
               disabled={!formData.Idagence || !formData.nomClient.trim() || !formData.telephoneClient.trim() || addClient.isPending} />
           </>}
-          {errors.Idagence && <Text style={{ color: theme.error }}>{errors.Idagence}</Text>}
 
           <FormField
             label="Nombre de passagers" error={errors.passengers}
@@ -451,7 +480,7 @@ const CourseFormScreen = () => {
           ) : (
             <SelectField
               label="Véhicule"
-              value={formData.Idvehicule} error={vehicleError?.message}
+              value={formData.Idvehicule} error={errors.Idvehicule || vehicleError?.message}
               options={vehiculeOptions}
               onSelect={(value) => setFormData({ ...formData, Idvehicule: value })}
             />
@@ -504,7 +533,6 @@ const CourseFormScreen = () => {
           
         </View>
 
-        {errorMessage && <Text style={[styles.errorBanner, { color: theme.error }]}>{errorMessage}</Text>}
         <TouchableOpacity
           style={[styles.submitButton, { backgroundColor: theme.primary }]}
           onPress={handleSubmit}
@@ -518,7 +546,7 @@ const CourseFormScreen = () => {
             </Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
+      </FeedbackScroll>
     </KeyboardAvoidingView>
   );
 };
@@ -566,4 +594,7 @@ const styles = StyleSheet.create({
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
 
-export default CourseFormScreen
+export default function ScopedCourseForm() {
+  const scope = useDraftScope();
+  return <CourseFormScreen key={scope} />;
+}
